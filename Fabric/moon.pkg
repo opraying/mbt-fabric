@@ -1,0 +1,14 @@
+import {
+  "moonbitlang/core/debug",
+  "opraying/fabric/FabricStyle",
+  "opraying/reconciler/Reconciler",
+  "opraying/taffy/Taffy",
+  "opraying/tailwind/Tailwind",
+  "opraying/tailwind/TailwindTokens",
+}
+
+import {
+  "opraying/reactive/Reactive",
+} for "test"
+
+supported_targets = "native+js"

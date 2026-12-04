@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/math",
+  "opraying/taffy/Taffy",
+  "opraying/tailwind/Tailwind",
+  "opraying/tailwind/TailwindMerge",
+  "opraying/tailwind/TailwindTokens",
+}
+
+supported_targets = "native+js"

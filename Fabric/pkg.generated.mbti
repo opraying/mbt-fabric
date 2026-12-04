@@ -1,0 +1,140 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/fabric/Fabric"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/fabric/FabricStyle",
+  "opraying/reconciler/Reconciler",
+  "opraying/taffy/Taffy",
+  "opraying/tailwind/TailwindTokens",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct FabricBackend[Handle] {
+  alloc_handle : (Int32, PrimitiveKind) -> Handle
+  apply_batch : (ArrayView[MountOp[Handle]]) -> Unit
+  measure_leaf : (Int32, Handle, PrimitiveKind, Double, Double) -> @Taffy.Size
+  blur : (Int32, Handle) -> Unit
+}
+pub fn[Handle] FabricBackend::make(alloc_handle~ : (Int32, PrimitiveKind) -> Handle, apply_batch~ : (ArrayView[MountOp[Handle]]) -> Unit, measure_leaf? : (Int32, Handle, PrimitiveKind, Double, Double) -> @Taffy.Size, blur? : (Int32, Handle) -> Unit) -> Self[Handle]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FabricEvent {
+  Press
+  TextChange(String)
+  Toggle(Bool)
+  Focus(Bool)
+  Custom(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FabricNodeSpec {
+  kind : PrimitiveKind
+  chrome : @FabricStyle.ChromeMode?
+}
+pub fn FabricNodeSpec::make(PrimitiveKind, chrome? : @FabricStyle.ChromeMode) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FabricProp {
+  ClassName(String)
+  BaseClass(String)
+  BasePatch(@FabricStyle.StylePatch)
+  InlinePatch(@FabricStyle.StylePatch)
+  Chrome(@FabricStyle.ChromeMode)
+  Text(String)
+  Value(String)
+  Placeholder(String)
+  Editable(Bool)
+  Disabled(Bool)
+  Checked(Bool)
+  Selected(Bool)
+}
+
+pub struct FabricTree[Handle] {
+  // private fields
+}
+pub fn[Handle : Eq] FabricTree::commit(Self[Handle]) -> Int32
+pub fn[Handle] FabricTree::create_node(Self[Handle], PrimitiveKind, chrome? : @FabricStyle.ChromeMode) -> Int32
+pub fn[Handle] FabricTree::destroy_node(Self[Handle], Int32) -> Unit
+pub fn[Handle] FabricTree::frame_of(Self[Handle], Int32) -> @Taffy.Rect?
+pub fn[Handle] FabricTree::handle_of(Self[Handle], Int32) -> Handle?
+pub fn[Handle] FabricTree::has_active_transitions(Self[Handle]) -> Bool
+pub fn[Handle] FabricTree::insert_before(Self[Handle], Int32, Int32, Int32?) -> Unit
+pub fn[Handle] FabricTree::is_dirty(Self[Handle]) -> Bool
+pub fn[Handle] FabricTree::new(FabricBackend[Handle], design? : @TailwindTokens.DesignSystemSpec, viewport_w? : Double, viewport_h? : Double, scale_factor? : Double) -> Self[Handle]
+pub fn[Handle : Eq] FabricTree::reconciler_host(Self[Handle]) -> @Reconciler.ReconcilerHost[Int32, FabricNodeSpec, FabricProp, FabricEvent]
+pub fn[Handle] FabricTree::remove_child(Self[Handle], Int32, Int32) -> Unit
+pub fn[Handle] FabricTree::root_id(Self[Handle]) -> Int32
+pub fn[Handle] FabricTree::set_base_class(Self[Handle], Int32, StringView) -> Unit
+pub fn[Handle] FabricTree::set_base_patch(Self[Handle], Int32, @FabricStyle.StylePatch?) -> Unit
+pub fn[Handle] FabricTree::set_chrome_mode(Self[Handle], Int32, @FabricStyle.ChromeMode?) -> Unit
+pub fn[Handle] FabricTree::set_class(Self[Handle], Int32, StringView) -> Unit
+pub fn[Handle] FabricTree::set_dark_mode(Self[Handle], Bool) -> Unit
+pub fn[Handle] FabricTree::set_design_system(Self[Handle], @TailwindTokens.DesignSystemSpec) -> Unit
+pub fn[Handle] FabricTree::set_events(Self[Handle], Int32, ArrayView[String]) -> Unit
+pub fn[Handle] FabricTree::set_focused(Self[Handle], Int32?, via_keyboard? : Bool) -> Unit
+pub fn[Handle] FabricTree::set_hovered(Self[Handle], Int32?) -> Unit
+pub fn[Handle] FabricTree::set_inline_patch(Self[Handle], Int32, @FabricStyle.StylePatch?) -> Unit
+pub fn[Handle] FabricTree::set_input(Self[Handle], Int32, value? : StringView, placeholder? : StringView, editable? : Bool) -> Unit
+pub fn[Handle] FabricTree::set_node_state_flag(Self[Handle], Int32, UInt32, Bool) -> Unit
+pub fn[Handle] FabricTree::set_pressed(Self[Handle], Int32?) -> Unit
+pub fn[Handle] FabricTree::set_reduce_motion(Self[Handle], Bool) -> Unit
+pub fn[Handle] FabricTree::set_rtl(Self[Handle], Bool) -> Unit
+pub fn[Handle] FabricTree::set_text(Self[Handle], Int32, StringView) -> Unit
+pub fn[Handle] FabricTree::set_viewport(Self[Handle], Double, Double, scale_factor? : Double) -> Unit
+pub fn[Handle] FabricTree::set_window_active(Self[Handle], Bool) -> Unit
+pub fn[Handle] FabricTree::step_frame(Self[Handle], Double) -> Int32
+pub fn[Handle] FabricTree::style_engine(Self[Handle]) -> @FabricStyle.StyleEngine
+pub fn[Handle] FabricTree::visuals_of(Self[Handle], Int32) -> @FabricStyle.NodeVisuals?
+
+pub struct MockFabricBackend {
+  // private fields
+}
+pub fn MockFabricBackend::batch_count(Self) -> Int32
+pub fn MockFabricBackend::blurred_ids(Self) -> Array[Int32]
+pub fn MockFabricBackend::frame_of_handle(Self, Int32) -> @Taffy.Rect?
+pub fn MockFabricBackend::live_count(Self) -> Int32
+pub fn MockFabricBackend::new() -> Self
+pub fn MockFabricBackend::recorded_ops(Self) -> Array[MountOp[Int32]]
+pub fn MockFabricBackend::to_backend(Self) -> FabricBackend[Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MountOp[Handle] {
+  Create(Int32, Handle, PrimitiveKind)
+  InsertBefore(Int32, Handle, Handle, Handle?)
+  Remove(Int32, Handle, Handle)
+  Destroy(Int32, Handle)
+  SetFrame(Int32, Handle, @Taffy.Rect, @FabricStyle.Transform2D, Double)
+  PatchVisuals(Int32, Handle, @FabricStyle.VisualPatch)
+  SetText(Int32, Handle, String)
+  SetInput(Int32, Handle, String, String, Bool)
+  SetTrackedStates(Int32, Handle, UInt32)
+  SetEvents(Int32, Handle, Array[String])
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PrimitiveKind {
+  Root
+  View
+  Text
+  Image
+  Scroll
+  Input
+  Overlay
+  Stack
+  Canvas
+  GpuSurface
+  WebView
+  SystemControl(@FabricStyle.SystemWidgetKind)
+  Custom(String)
+}
+pub fn PrimitiveKind::default_chrome(Self) -> @FabricStyle.ChromeMode
+pub fn PrimitiveKind::is_leaf(Self) -> Bool
+
+// Type aliases
+
+// Traits

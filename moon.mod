@@ -1,0 +1,36 @@
+// Zero-FFI cross-platform native widget scheduling ("Fabric") & dual-mode styling engine (`native + js`).
+// Shared by `opraying/ui-native` and `holt`.
+
+name = "opraying/fabric"
+
+version = "0.2.1"
+
+repository = "https://github.com/opraying/mbt-fabric"
+
+readme = "README.md"
+
+license = "Apache-2.0"
+
+keywords = [
+  "fabric",
+  "style",
+  "tailwind",
+  "taffy",
+  "reconciler",
+  "native",
+  "ui",
+  "moonbit",
+]
+
+preferred_target = "native"
+
+supported_targets = "native+js"
+
+description = "Zero-FFI cross-platform retained UI shadow tree, 5-stage frame commit scheduler, and dual-mode (custom-styled + OS system-chrome) Tailwind v4 cascade & transition engine"
+
+import {
+  "opraying/reactive@0.1.0",
+  "opraying/reconciler@0.1.0",
+  "opraying/taffy@0.3.0",
+  "opraying/tailwind@0.3.0",
+}

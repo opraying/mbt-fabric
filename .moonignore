@@ -1,0 +1,9 @@
+_build/
+_release/
+_cache/
+.git/
+scripts/
+examples/
+bench/
+**/pkg.generated.mbti
+.DS_Store

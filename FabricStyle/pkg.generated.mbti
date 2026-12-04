@@ -1,0 +1,307 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "opraying/fabric/FabricStyle"
+
+import {
+  "moonbitlang/core/debug",
+  "opraying/taffy/Taffy",
+  "opraying/tailwind/Tailwind",
+  "opraying/tailwind/TailwindTokens",
+}
+
+// Values
+pub const DYNAMIC_DEPS_MASK : UInt32 = 8191
+
+pub const STATE_WINDOW_INACTIVE : UInt32 = 0x100000
+
+pub fn can_elide_view(NodeVisuals, has_events? : Bool, tracked_states? : UInt32) -> Bool
+
+pub fn diff_visuals(NodeVisuals?, NodeVisuals) -> (VisualPatch, Bool)
+
+pub fn dim_color_inactive(@TailwindTokens.RgbaColor) -> @TailwindTokens.RgbaColor
+
+pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : ControlSize, text? : StringView, options? : ArrayView[String], max_width? : Double) -> @Taffy.Size
+
+pub fn merge_classes(StringView, StringView) -> String
+
+pub fn resolve_system_chrome(SystemChromeSpec, Double?, @TailwindTokens.RgbaColor?, String?, TextVisuals, Bool, Bool, explicit_tint? : @TailwindTokens.RgbaColor, explicit_control_size? : ControlSize) -> SystemWidgetVisuals
+
+pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_patch? : StylePatch, default_row? : Bool, rtl? : Bool, viewport_w? : Double, viewport_h? : Double, parent_space_x? : Double, parent_space_y? : Double) -> @Taffy.LayoutStyle
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ChromeMode {
+  Styled
+  System(SystemChromeSpec)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ControlSize {
+  Mini
+  Small
+  Regular
+  Large
+}
+pub fn ControlSize::from_metrics(height? : Double, font_size? : Double) -> Self
+pub fn ControlSize::to_code(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InheritedContext {
+  text_color : @TailwindTokens.RgbaColor
+  font_size : Double
+  font_weight : Int32
+  font_family : String?
+  italic : Bool
+  line_height : Double
+  letter_spacing : Double
+  text_align : Int32
+  dark : Bool
+  window_active : Bool
+  reduce_motion : Bool
+  rtl : Bool
+  viewport_w : Double
+  viewport_h : Double
+  container_w : Double
+  custom_props : Map[String, String]
+}
+pub fn InheritedContext::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NodeVisuals {
+  chrome_mode : ChromeMode
+  view : ViewVisuals
+  text : TextVisuals
+  system : SystemWidgetVisuals?
+  transition : @TailwindTokens.TransitionSpec?
+  transition_property : String?
+  uses_intrinsic_measure : Bool
+}
+pub fn NodeVisuals::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PatchVal[T] {
+  Keep
+  Set(T)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PropOverride[T] {
+  Unchanged
+  Override(T)
+  Unset
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolvedNodeStyle {
+  layout : @Taffy.LayoutStyle
+  visuals : NodeVisuals
+  child_inherited : InheritedContext
+  class_props : @Tailwind.ClassProps
+  tracked_states : UInt32
+  deps : UInt32
+  has_window_inactive : Bool
+}
+
+pub struct StyleEngine {
+  // private fields
+}
+pub fn StyleEngine::cache_hits(Self) -> Int64
+pub fn StyleEngine::cache_misses(Self) -> Int64
+pub fn StyleEngine::class_deps(Self, StringView) -> UInt32
+pub fn StyleEngine::compile(Self, StringView) -> @Tailwind.CompiledClassList
+pub fn StyleEngine::design(Self) -> @TailwindTokens.DesignSystemSpec
+pub fn StyleEngine::has_dynamic_deps(Self, StringView) -> Bool
+pub fn StyleEngine::new(design? : @TailwindTokens.DesignSystemSpec) -> Self
+pub fn StyleEngine::resolve(Self, class_str? : StringView, base_class? : StringView, base_patch? : StylePatch, inline_patch? : StylePatch, state_patches? : ArrayView[(UInt32, StylePatch)], inherited? : InheritedContext, states? : UInt32, position? : UInt32, group_states? : Map[String, UInt32], peer_states? : Map[String, UInt32], data_attrs? : Map[String, String], aria_attrs? : Map[String, String], default_chrome? : ChromeMode, chrome_override? : ChromeMode, default_row? : Bool, parent_space_x? : Double, parent_space_y? : Double) -> ResolvedNodeStyle
+pub fn StyleEngine::set_design(Self, @TailwindTokens.DesignSystemSpec) -> Unit
+pub fn StyleEngine::should_restyle(Self, StringView, @Tailwind.TwContext, @Tailwind.TwContext, window_active_changed? : Bool) -> Bool
+pub fn StyleEngine::tracked_states(Self, StringView) -> UInt32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StylePatch {
+  width : PropOverride[@TailwindTokens.CssLength]
+  height : PropOverride[@TailwindTokens.CssLength]
+  min_width : PropOverride[@TailwindTokens.CssLength]
+  max_width : PropOverride[@TailwindTokens.CssLength]
+  min_height : PropOverride[@TailwindTokens.CssLength]
+  max_height : PropOverride[@TailwindTokens.CssLength]
+  padding : PropOverride[@Taffy.Edges]
+  margin : PropOverride[@Taffy.Edges]
+  gap_row : PropOverride[Double]
+  gap_col : PropOverride[Double]
+  flex_direction : PropOverride[@TailwindTokens.FlexDirection]
+  flex_grow : PropOverride[Double]
+  flex_shrink : PropOverride[Double]
+  align_items : PropOverride[@TailwindTokens.AlignItems]
+  justify_content : PropOverride[@TailwindTokens.JustifyContent]
+  flex_wrap : PropOverride[@TailwindTokens.FlexWrap]
+  background : PropOverride[@TailwindTokens.RgbaColor]
+  text_color : PropOverride[@TailwindTokens.RgbaColor]
+  border_color : PropOverride[@TailwindTokens.RgbaColor]
+  border_width : PropOverride[Double]
+  corner_radius : PropOverride[Double]
+  opacity : PropOverride[Double]
+  transform : PropOverride[Transform2D]
+  font_size : PropOverride[Double]
+  font_weight : PropOverride[Int32]
+  font_family : PropOverride[String]
+  italic : PropOverride[Bool]
+  text_decoration : PropOverride[Int32]
+  tint_color : PropOverride[@TailwindTokens.RgbaColor]
+  control_size : PropOverride[ControlSize]
+}
+pub fn StylePatch::empty() -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SystemButtonBezel {
+  Push
+  AccentPush
+  DestructivePush
+  Glass
+  Capsule
+  Toolbar
+  Borderless
+}
+pub fn SystemButtonBezel::to_code(Self) -> Int32
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct SystemChromeSpec {
+  kind : SystemWidgetKind
+  control_size : ControlSize?
+}
+pub fn SystemChromeSpec::new(SystemWidgetKind, control_size? : ControlSize) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SystemPlatform {
+  MacOS
+  IOS
+  Android
+  Linux
+  Windows
+  Web
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SystemWidgetKind {
+  Button(SystemButtonBezel)
+  Switch
+  Checkbox
+  Radio
+  PopUp
+  Segmented
+  Slider
+  Stepper
+  Progress
+  SearchField
+  DatePicker
+  ColorWell
+  GlassSurface
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SystemWidgetVisuals {
+  kind : SystemWidgetKind
+  control_size : ControlSize
+  tint_color : @TailwindTokens.RgbaColor?
+  text_color : @TailwindTokens.RgbaColor?
+  font_size : Double
+  font_weight : Int32
+  font_family : String?
+  disabled : Bool
+  window_active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextVisuals {
+  color : @TailwindTokens.RgbaColor
+  color_explicit : Bool
+  font_size : Double
+  font_weight : Int32
+  font_family : String?
+  italic : Bool
+  line_height : Double
+  letter_spacing : Double
+  text_align : Int32
+  max_lines : Int32
+  text_decoration : Int32
+  placeholder_color : @TailwindTokens.RgbaColor?
+}
+pub fn TextVisuals::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Transform2D {
+  tx : Double
+  ty : Double
+  sx : Double
+  sy : Double
+  rotate_deg : Double
+}
+pub fn Transform2D::identity() -> Self
+pub fn Transform2D::is_identity(Self) -> Bool
+
+pub struct TransitionTracker {
+  // private fields
+}
+pub fn TransitionTracker::active_count(Self) -> Int32
+pub fn TransitionTracker::clear(Self) -> Unit
+pub fn TransitionTracker::has_active(Self) -> Bool
+pub fn TransitionTracker::new() -> Self
+pub fn TransitionTracker::remove_node(Self, Int32) -> Unit
+pub fn TransitionTracker::step(Self, Double) -> Array[(Int32, NodeVisuals)]
+pub fn TransitionTracker::sync_target(Self, Int32, NodeVisuals?, NodeVisuals, reduce_motion? : Bool) -> NodeVisuals
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ViewVisuals {
+  background : @TailwindTokens.RgbaColor
+  border_sides : @TailwindTokens.BorderSides?
+  corner_radii : @TailwindTokens.CornerRadiiSpec?
+  outline : @TailwindTokens.OutlineSpec?
+  shadows : Array[@TailwindTokens.BoxShadowSpec]
+  gradient : @TailwindTokens.GradientSpec?
+  filter : @TailwindTokens.FilterSpec?
+  backdrop_filter : @TailwindTokens.FilterSpec?
+  opacity : Double
+  transform : Transform2D
+  clips : Bool
+  hidden : Bool
+  cursor : @TailwindTokens.CursorStyleSpec?
+  pointer_events_none : Bool
+}
+pub fn ViewVisuals::default() -> Self
+pub fn ViewVisuals::is_visually_empty(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VisualPatch {
+  chrome_mode : PatchVal[ChromeMode]
+  background : PatchVal[@TailwindTokens.RgbaColor]
+  border_sides : PatchVal[@TailwindTokens.BorderSides?]
+  corner_radii : PatchVal[@TailwindTokens.CornerRadiiSpec?]
+  outline : PatchVal[@TailwindTokens.OutlineSpec?]
+  shadows : PatchVal[Array[@TailwindTokens.BoxShadowSpec]]
+  gradient : PatchVal[@TailwindTokens.GradientSpec?]
+  filter : PatchVal[@TailwindTokens.FilterSpec?]
+  backdrop_filter : PatchVal[@TailwindTokens.FilterSpec?]
+  opacity : PatchVal[Double]
+  transform : PatchVal[Transform2D]
+  clips : PatchVal[Bool]
+  hidden : PatchVal[Bool]
+  cursor : PatchVal[@TailwindTokens.CursorStyleSpec?]
+  pointer_events_none : PatchVal[Bool]
+  text_color : PatchVal[@TailwindTokens.RgbaColor]
+  font_size : PatchVal[Double]
+  font_weight : PatchVal[Int32]
+  font_family : PatchVal[String?]
+  italic : PatchVal[Bool]
+  line_height : PatchVal[Double]
+  letter_spacing : PatchVal[Double]
+  text_align : PatchVal[Int32]
+  max_lines : PatchVal[Int32]
+  text_decoration : PatchVal[Int32]
+  placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
+  system : PatchVal[SystemWidgetVisuals?]
+}
+
+// Type aliases
+
+// Traits
