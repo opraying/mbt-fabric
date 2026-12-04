@@ -2,17 +2,34 @@
 
 Zero-FFI cross-platform native UI scheduling ("Fabric") and dual-mode styling engine for MoonBit (`supported_targets = "native+js"`), shared by `opraying/ui-native` and `holt`.
 
-## Packages
+## Scripts
 
-- **`opraying/fabric/FabricStyle`**: Dual-mode native control styling (`ChromeMode::Styled` for custom-controlled multi-theme native widgets vs `ChromeMode::System` for OS system-chrome controls with intrinsic measurement, `ControlSize`, bezel & accent tint projection), Tailwind v4 cascade & deps-masked cache (`StyleEngine`), lossless `@Taffy.LayoutStyle` lowering, explicit reset-safe `VisualPatch` diffing, `window-inactive:` variant handling, and `TransitionTracker` (easing & harmonic spring interpolation).
-- **`opraying/fabric/Fabric`**: Retained `FabricTree[Handle]` shadow tree, interaction & focus state machine (`HOVERED`, `PRESSED`, `FOCUSED`, logical `FOCUS_WITHIN`, `FOCUS_VISIBLE`, `window_active`, sibling positions), in-place view flattening (`is_elidable`), 5-stage deterministic `commit()` emitting a single ordered `MountBatch` (`Array[MountOp[Handle]]`), and a turnkey `@Reconciler.ReconcilerHost` adapter.
+`./scripts/ci.sh` is the full gate. Commands and invariants are in `AGENTS.md`.
 
-## Verification
+## Design
 
-```bash
-./scripts/ci.sh
+A `FabricTree` is a retained shadow tree. `commit` runs a five-stage frame and emits one ordered mount batch. `FabricStyle` applies a Tailwind v4 cascade in two chrome modes: custom-styled widgets, or the host's system controls. The tree can act as a `@Reconciler.ReconcilerHost`.
+
+## Example
+
+Tests build a tree against `MockFabricBackend`, set text and classes, and commit a frame:
+
+```moonbit
+let mock = @Fabric.MockFabricBackend::new()
+let tree = @Fabric.FabricTree::new(
+  mock.to_backend(),
+  viewport_w=400.0,
+  viewport_h=300.0,
+)
+let root = tree.root_id()
+let leaf = tree.create_node(@Fabric.PrimitiveKind::Text)
+tree.set_text(leaf, "Hello")
+tree.insert_before(root, leaf, None)
+ignore(tree.commit())
 ```
+
+A real host supplies node handles. `opraying/ui-native` is one such host.
 
 ## License
 
-Apache-2.0
+Apache-2.0. Copyright the opraying contributors.
