@@ -1,4 +1,4 @@
-# `mbt-fabric` (`opraying/fabric`)
+# fabric (`mbt-fabric`)
 
 Zero-FFI cross-platform retained UI scheduler and dual-mode styling engine (`native + js`).
 

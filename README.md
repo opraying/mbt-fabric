@@ -1,4 +1,4 @@
-# `opraying/fabric` (`mbt-fabric`)
+# opraying/fabric
 
 Zero-FFI cross-platform native UI scheduling ("Fabric") and dual-mode styling engine for MoonBit (`supported_targets = "native+js"`), shared by `opraying/ui-native` and `holt`.
 
