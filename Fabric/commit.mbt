@@ -3,8 +3,68 @@ fn[Handle] FabricTree::mark_subtree_style_dirty(
   self : FabricTree[Handle],
   node_id : Int32,
 ) -> Unit {
-  ignore(node_id)
+  match self.nodes.get(node_id) {
+    Some(n) => {
+      n.style_dirty = true
+      n.subtree_style_dirty = true
+      let mut cur = n.parent
+      for _ in 0..<128 {
+        if cur <= 0 {
+          break
+        }
+        match self.nodes.get(cur) {
+          Some(p) => {
+            if p.subtree_style_dirty {
+              break
+            }
+            p.subtree_style_dirty = true
+            if p.parent == cur {
+              break
+            }
+            cur = p.parent
+          }
+          None => break
+        }
+      }
+    }
+    None => ()
+  }
   self.tree_dirty = true
+}
+
+///|
+fn inherited_text_eq(
+  a : @FabricStyle.InheritedContext,
+  b : @FabricStyle.InheritedContext,
+) -> Bool {
+  a.text_color == b.text_color &&
+  a.font_size == b.font_size &&
+  a.font_weight == b.font_weight &&
+  a.line_height == b.line_height &&
+  a.font_family == b.font_family &&
+  a.letter_spacing == b.letter_spacing &&
+  a.text_align == b.text_align &&
+  a.italic == b.italic
+}
+
+///|
+fn inherited_to_tw_ctx(
+  inh : @FabricStyle.InheritedContext,
+  states : UInt32,
+  pos_bits : UInt32,
+) -> @Tailwind.TwContext {
+  {
+    ..@Tailwind.TwContext::default(),
+    dark: inh.dark,
+    window_width: inh.viewport_w,
+    window_height: inh.viewport_h,
+    container_width: inh.container_w,
+    rtl: inh.rtl,
+    reduce_motion: inh.reduce_motion,
+    states,
+    position: pos_bits,
+    current_color: inh.text_color.to_u32(),
+  }
 }
 
 ///|
@@ -28,49 +88,127 @@ fn[Handle] FabricTree::resolve_styles_pass(
   pos_bits : UInt32,
   parent_space_x : Double?,
   parent_space_y : Double?,
+  force_restyle : Bool,
+  env_changed : Bool,
 ) -> Unit {
   guard self.nodes.get(node_id) is Some(node) else { return }
-  let res = self.style_engine.resolve(
-    class_str=node.class_str,
-    base_class=node.base_class,
-    base_patch?=node.base_patch,
-    inline_patch?=node.inline_patch,
-    inherited~,
-    states=node.states,
-    position=pos_bits,
-    default_chrome=node.kind.default_chrome(),
-    chrome_override?=node.chrome_override,
-    parent_space_x?,
-    parent_space_y?,
-  )
-  let next_visuals = self.transitions.sync_target(
-    node_id,
-    node.committed_visuals,
-    res.visuals,
-    reduce_motion=self.reduce_motion,
-  )
-  node.resolved_visuals = next_visuals
-  node.tracked_states = res.tracked_states
-  let next_layout : @Taffy.LayoutStyle = if node_id == self.root_id_val {
-    {
-      ..res.layout,
-      width: @Taffy.Dimension::length(self.viewport_w),
-      height: @Taffy.Dimension::length(self.viewport_h),
+  let inputs_unchanged = node.last_inherited == Some(inherited) &&
+    node.last_pos_bits == pos_bits &&
+    node.last_states == node.states &&
+    node.last_space_x == parent_space_x &&
+    node.last_space_y == parent_space_y
+  if !force_restyle &&
+    !env_changed &&
+    !node.style_dirty &&
+    !node.subtree_style_dirty &&
+    inputs_unchanged {
+    return
+  }
+  let mut can_skip_self = false
+  if !force_restyle &&
+    !node.style_dirty &&
+    node.last_pos_bits == pos_bits &&
+    node.last_states == node.states &&
+    node.last_space_x == parent_space_x &&
+    node.last_space_y == parent_space_y {
+    match node.last_inherited {
+      Some(prev_inh) =>
+        if prev_inh == inherited {
+          can_skip_self = true
+        } else if inherited_text_eq(prev_inh, inherited) &&
+          node.resolved_visuals.chrome_mode == @FabricStyle.ChromeMode::Styled &&
+          node.base_patch is None &&
+          node.inline_patch is None &&
+          node_id != self.root_id_val {
+          let prev_ctx = inherited_to_tw_ctx(prev_inh, node.states, pos_bits)
+          let next_ctx = inherited_to_tw_ctx(inherited, node.states, pos_bits)
+          let win_changed = prev_inh.window_active != inherited.window_active
+          let needs_cls = self.style_engine.should_restyle(
+            node.class_str,
+            prev_ctx,
+            next_ctx,
+            window_active_changed=win_changed,
+          )
+          let needs_base = self.style_engine.should_restyle(
+            node.base_class,
+            prev_ctx,
+            next_ctx,
+            window_active_changed=win_changed,
+          )
+          if !needs_cls && !needs_base {
+            can_skip_self = true
+            node.last_inherited = Some(inherited)
+            node.last_child_inherited = {
+              ..node.last_child_inherited,
+              dark: inherited.dark,
+              window_active: inherited.window_active,
+              reduce_motion: inherited.reduce_motion,
+              rtl: inherited.rtl,
+              viewport_w: inherited.viewport_w,
+              viewport_h: inherited.viewport_h,
+              container_w: inherited.container_w,
+            }
+          }
+        }
+      None => ()
     }
+  }
+  let (child_inherited, space_x_px, space_y_px) = if can_skip_self {
+    (node.last_child_inherited, node.last_space_x_out, node.last_space_y_out)
   } else {
-    res.layout
+    let res = self.style_engine.resolve(
+      class_str=node.class_str,
+      base_class=node.base_class,
+      base_patch?=node.base_patch,
+      inline_patch?=node.inline_patch,
+      inherited~,
+      states=node.states,
+      position=pos_bits,
+      default_chrome=node.kind.default_chrome(),
+      chrome_override?=node.chrome_override,
+      parent_space_x?,
+      parent_space_y?,
+    )
+    let next_visuals = self.transitions.sync_target(
+      node_id,
+      node.committed_visuals,
+      res.visuals,
+      reduce_motion=self.reduce_motion,
+    )
+    node.resolved_visuals = next_visuals
+    node.tracked_states = res.tracked_states
+    let next_layout : @Taffy.LayoutStyle = if node_id == self.root_id_val {
+      {
+        ..res.layout,
+        width: @Taffy.Dimension::length(self.viewport_w),
+        height: @Taffy.Dimension::length(self.viewport_h),
+      }
+    } else {
+      res.layout
+    }
+    if self.layout_tree.style(node.layout_id) != next_layout {
+      self.layout_tree.set_style(node.layout_id, next_layout)
+    }
+    let sx_out : Double? = match res.class_props.space_x {
+      Some(Points(v)) => Some(v)
+      _ => None
+    }
+    let sy_out : Double? = match res.class_props.space_y {
+      Some(Points(v)) => Some(v)
+      _ => None
+    }
+    node.last_inherited = Some(inherited)
+    node.last_child_inherited = res.child_inherited
+    node.last_pos_bits = pos_bits
+    node.last_states = node.states
+    node.last_space_x = parent_space_x
+    node.last_space_y = parent_space_y
+    node.last_space_x_out = sx_out
+    node.last_space_y_out = sy_out
+    node.style_dirty = false
+    (res.child_inherited, sx_out, sy_out)
   }
-  if self.layout_tree.style(node.layout_id) != next_layout {
-    self.layout_tree.set_style(node.layout_id, next_layout)
-  }
-  let space_x_px : Double? = match res.class_props.space_x {
-    Some(Points(v)) => Some(v)
-    _ => None
-  }
-  let space_y_px : Double? = match res.class_props.space_y {
-    Some(Points(v)) => Some(v)
-    _ => None
-  }
+  node.subtree_style_dirty = false
   let n_children = node.children.length()
   for i, cid in node.children {
     let mut cpos = 0U
@@ -90,8 +228,51 @@ fn[Handle] FabricTree::resolve_styles_pass(
     }
     let sx = if i > 0 { space_x_px } else { None }
     let sy = if i > 0 { space_y_px } else { None }
-    self.resolve_styles_pass(cid, res.child_inherited, cpos, sx, sy)
+    self.resolve_styles_pass(
+      cid, child_inherited, cpos, sx, sy, force_restyle, env_changed,
+    )
   }
+}
+
+///|
+fn[Handle : Eq] FabricTree::first_materialized_in(
+  self : FabricTree[Handle],
+  node_id : Int32,
+  parent_handle : Handle,
+) -> Handle? {
+  guard self.nodes.get(node_id) is Some(node) else { return None }
+  if !node.order_dirty && node.mounted_in == Some(parent_handle) {
+    match node.handle {
+      Some(h) => return Some(h)
+      None => ()
+    }
+  }
+  if node_id != self.root_id_val && node_is_elidable(node) {
+    for cid in node.children {
+      match self.first_materialized_in(cid, parent_handle) {
+        Some(h) => return Some(h)
+        None => ()
+      }
+    }
+  }
+  None
+}
+
+///|
+fn[Handle : Eq] FabricTree::find_next_materialized_sibling(
+  self : FabricTree[Handle],
+  siblings : Array[Int32],
+  start_index : Int32,
+  parent_handle : Handle,
+  trailing_anchor : Handle?,
+) -> Handle? {
+  for j = start_index; j < siblings.length(); j = j + 1 {
+    match self.first_materialized_in(siblings[j], parent_handle) {
+      Some(h) => return Some(h)
+      None => ()
+    }
+  }
+  trailing_anchor
 }
 
 ///|
@@ -99,6 +280,7 @@ fn[Handle : Eq] FabricTree::emit_mount_pass(
   self : FabricTree[Handle],
   node_id : Int32,
   parent_handle : Handle,
+  trailing_anchor : Handle?,
   offset_x : Double,
   offset_y : Double,
   rounded : Map[@Taffy.NodeId, @Taffy.LayoutBox],
@@ -132,8 +314,23 @@ fn[Handle : Eq] FabricTree::emit_mount_pass(
       }
       None => ()
     }
-    for cid in node.children {
-      self.emit_mount_pass(cid, parent_handle, frame.x, frame.y, rounded, ops)
+    node.order_dirty = false
+    for i, cid in node.children {
+      let next_anchor = self.find_next_materialized_sibling(
+        node.children,
+        i + 1,
+        parent_handle,
+        trailing_anchor,
+      )
+      self.emit_mount_pass(
+        cid,
+        parent_handle,
+        next_anchor,
+        frame.x,
+        frame.y,
+        rounded,
+        ops,
+      )
     }
     return
   }
@@ -146,14 +343,16 @@ fn[Handle : Eq] FabricTree::emit_mount_pass(
       created
     }
   }
-  if node_id != self.root_id_val && node.mounted_in != Some(parent_handle) {
+  if node_id != self.root_id_val &&
+    (node.mounted_in != Some(parent_handle) || node.order_dirty) {
     match node.mounted_in {
       Some(prev_parent) => ops.push(Remove(node_id, prev_parent, h))
       None => ()
     }
-    ops.push(InsertBefore(node_id, parent_handle, h, None))
+    ops.push(InsertBefore(node_id, parent_handle, h, trailing_anchor))
     node.mounted_in = Some(parent_handle)
   }
+  node.order_dirty = false
   let (vpatch, vchanged) = @FabricStyle.diff_visuals(
     node.committed_visuals,
     node.resolved_visuals,
@@ -204,8 +403,14 @@ fn[Handle : Eq] FabricTree::emit_mount_pass(
     node.committed_transform = Some(tr)
     node.committed_opacity = Some(op)
   }
-  for cid in node.children {
-    self.emit_mount_pass(cid, h, 0.0, 0.0, rounded, ops)
+  for i, cid in node.children {
+    let next_anchor = self.find_next_materialized_sibling(
+      node.children,
+      i + 1,
+      h,
+      None,
+    )
+    self.emit_mount_pass(cid, h, next_anchor, 0.0, 0.0, rounded, ops)
   }
 }
 
@@ -236,7 +441,17 @@ pub fn[Handle : Eq] FabricTree::commit(self : FabricTree[Handle]) -> Int32 {
     viewport_h: self.viewport_h,
     container_w: self.viewport_w,
   }
-  self.resolve_styles_pass(self.root_id_val, root_inh, 0U, None, None)
+  self.resolve_styles_pass(
+    self.root_id_val,
+    root_inh,
+    0U,
+    None,
+    None,
+    self.force_full_restyle,
+    self.global_env_dirty,
+  )
+  self.force_full_restyle = false
+  self.global_env_dirty = false
   let lid_to_node : Map[@Taffy.NodeId, ShadowNode[Handle]] = Map([])
   self.nodes.each(fn(_id, n) { lid_to_node[n.layout_id] = n })
   let measure_fn = fn(
@@ -284,7 +499,7 @@ pub fn[Handle : Eq] FabricTree::commit(self : FabricTree[Handle]) -> Int32 {
     self.scale_factor,
   )
   let root_h = root.handle.unwrap()
-  self.emit_mount_pass(self.root_id_val, root_h, 0.0, 0.0, rounded, ops)
+  self.emit_mount_pass(self.root_id_val, root_h, None, 0.0, 0.0, rounded, ops)
   self.tree_dirty = false
   if !ops.is_empty() {
     (self.backend.apply_batch)(ops[:])

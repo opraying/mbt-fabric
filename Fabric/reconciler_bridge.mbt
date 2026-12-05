@@ -44,6 +44,7 @@ pub fn[Handle : Eq] FabricTree::reconciler_host(
         "text" => self.set_text(node, "")
         "value" => self.set_input(node, value="")
         "placeholder" => self.set_input(node, placeholder="")
+        "editable" => self.set_input(node, editable=true)
         "disabled" =>
           self.set_node_state_flag(node, @Tailwind.TW_STATE_DISABLED, false)
         "checked" =>

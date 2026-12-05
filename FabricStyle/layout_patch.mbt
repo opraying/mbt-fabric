@@ -241,7 +241,11 @@ fn apply_layout_patch(
   match patch.padding {
     Override(e) => st = { ..st, padding: e, padding_dim: None, }
     Unset =>
-      st = { ..st, padding: fallback.padding, padding_dim: fallback.padding_dim, }
+      st = {
+        ..st,
+        padding: fallback.padding,
+        padding_dim: fallback.padding_dim,
+      }
     Unchanged => ()
   }
   match patch.margin {
@@ -253,7 +257,11 @@ fn apply_layout_patch(
   match patch.gap_row {
     Override(v) => st = { ..st, row_gap: v, row_gap_dim: None, }
     Unset =>
-      st = { ..st, row_gap: fallback.row_gap, row_gap_dim: fallback.row_gap_dim, }
+      st = {
+        ..st,
+        row_gap: fallback.row_gap,
+        row_gap_dim: fallback.row_gap_dim,
+      }
     Unchanged => ()
   }
   match patch.gap_col {

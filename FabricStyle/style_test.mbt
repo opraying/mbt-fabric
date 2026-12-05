@@ -46,7 +46,10 @@ test "cascade priority: base_patch < class < inline_patch and Unset restores cla
   // Unset without Tailwind class must also clear base_patch defaults!
   let r4 = engine.resolve(base_patch=base, inline_patch=inline_unset)
   assert_eq(r4.layout.width, @Taffy.Dimension::auto())
-  assert_eq(r4.visuals.view.background, @TailwindTokens.RgbaColor::transparent())
+  assert_eq(
+    r4.visuals.view.background,
+    @TailwindTokens.RgbaColor::transparent(),
+  )
 }
 
 ///|

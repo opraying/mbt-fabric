@@ -35,6 +35,17 @@ priv struct ShadowNode[Handle] {
   mut committed_frame : @Taffy.Rect?
   mut committed_transform : @FabricStyle.Transform2D?
   mut committed_opacity : Double?
+  mut style_dirty : Bool
+  mut subtree_style_dirty : Bool
+  mut order_dirty : Bool
+  mut last_inherited : @FabricStyle.InheritedContext?
+  mut last_child_inherited : @FabricStyle.InheritedContext
+  mut last_pos_bits : UInt32
+  mut last_states : UInt32
+  mut last_space_x : Double?
+  mut last_space_y : Double?
+  mut last_space_x_out : Double?
+  mut last_space_y_out : Double?
   mut disposed : Bool
 }
 
@@ -62,6 +73,8 @@ pub struct FabricTree[Handle] {
   priv mut focus_via_keyboard : Bool
   priv pending_destroys : Array[(Int32, Handle)]
   priv mut tree_dirty : Bool
+  priv mut global_env_dirty : Bool
+  priv mut force_full_restyle : Bool
 }
 
 ///|
@@ -111,6 +124,17 @@ pub fn[Handle] FabricTree::new(
     committed_frame: None,
     committed_transform: None,
     committed_opacity: None,
+    style_dirty: true,
+    subtree_style_dirty: true,
+    order_dirty: false,
+    last_inherited: None,
+    last_child_inherited: @FabricStyle.InheritedContext::default(),
+    last_pos_bits: 0U,
+    last_states: 0U,
+    last_space_x: None,
+    last_space_y: None,
+    last_space_x_out: None,
+    last_space_y_out: None,
     disposed: false,
   }
   let nodes : Map[Int32, ShadowNode[Handle]] = Map([])
@@ -136,6 +160,8 @@ pub fn[Handle] FabricTree::new(
     focus_via_keyboard: false,
     pending_destroys: [],
     tree_dirty: true,
+    global_env_dirty: false,
+    force_full_restyle: true,
   }
 }
 
@@ -192,6 +218,17 @@ pub fn[Handle] FabricTree::create_node(
     committed_frame: None,
     committed_transform: None,
     committed_opacity: None,
+    style_dirty: true,
+    subtree_style_dirty: true,
+    order_dirty: false,
+    last_inherited: None,
+    last_child_inherited: @FabricStyle.InheritedContext::default(),
+    last_pos_bits: 0U,
+    last_states: 0U,
+    last_space_x: None,
+    last_space_y: None,
+    last_space_x_out: None,
+    last_space_y_out: None,
     disposed: false,
   }
   self.nodes[id] = node
@@ -225,11 +262,14 @@ pub fn[Handle] FabricTree::insert_before(
     None => ()
   }
   parent.children.insert(insert_idx, child_id)
+  child.order_dirty = true
   self.layout_tree.insert_child_at_index(
     parent.layout_id,
     insert_idx,
     child.layout_id,
   )
+  self.mark_subtree_style_dirty(parent_id)
+  self.mark_subtree_style_dirty(child_id)
   self.tree_dirty = true
 }
 
@@ -249,7 +289,9 @@ pub fn[Handle] FabricTree::remove_child(
     }
   }
   child.parent = 0
+  child.order_dirty = true
   self.layout_tree.remove_child(parent.layout_id, child.layout_id)
+  self.mark_subtree_style_dirty(parent_id)
   self.tree_dirty = true
 }
 
@@ -272,6 +314,7 @@ pub fn[Handle] FabricTree::destroy_node(
     self.pressed_id = None
   }
   if self.focused_id == Some(node_id) {
+    self.set_ancestor_focus_within(node_id, false)
     self.focused_id = None
   }
   match node.handle {
@@ -355,7 +398,7 @@ pub fn[Handle] FabricTree::set_chrome_mode(
   guard self.nodes.get(node_id) is Some(node) else { return }
   if node.chrome_override != chrome {
     node.chrome_override = chrome
-    self.tree_dirty = true
+    self.mark_subtree_style_dirty(node_id)
   }
 }
 
@@ -416,246 +459,5 @@ pub fn[Handle] FabricTree::set_events(
   if node.event_names != arr {
     node.event_names = arr
     self.tree_dirty = true
-  }
-}
-
-///|
-/// Set or clear an interaction/value state flag (`@Tailwind.TW_STATE_*`) on `node_id`.
-pub fn[Handle] FabricTree::set_node_state_flag(
-  self : FabricTree[Handle],
-  node_id : Int32,
-  flag : UInt32,
-  active : Bool,
-) -> Unit {
-  guard self.nodes.get(node_id) is Some(node) else { return }
-  let next = if active { node.states | flag } else { node.states & flag.lnot() }
-  if node.states != next {
-    node.states = next
-    self.tree_dirty = true
-  }
-}
-
-///|
-/// Update the currently hovered node (clears previous hover chain, marks new chain).
-pub fn[Handle] FabricTree::set_hovered(
-  self : FabricTree[Handle],
-  node_id : Int32?,
-) -> Unit {
-  if self.hovered_id == node_id {
-    return
-  }
-  match self.hovered_id {
-    Some(prev) =>
-      self.set_node_state_flag(prev, @Tailwind.TW_STATE_HOVERED, false)
-    None => ()
-  }
-  self.hovered_id = node_id
-  match node_id {
-    Some(next) =>
-      self.set_node_state_flag(next, @Tailwind.TW_STATE_HOVERED, true)
-    None => ()
-  }
-}
-
-///|
-/// Update the currently pressed node.
-pub fn[Handle] FabricTree::set_pressed(
-  self : FabricTree[Handle],
-  node_id : Int32?,
-) -> Unit {
-  if self.pressed_id == node_id {
-    return
-  }
-  match self.pressed_id {
-    Some(prev) =>
-      self.set_node_state_flag(prev, @Tailwind.TW_STATE_PRESSED, false)
-    None => ()
-  }
-  self.pressed_id = node_id
-  match node_id {
-    Some(next) =>
-      self.set_node_state_flag(next, @Tailwind.TW_STATE_PRESSED, true)
-    None => ()
-  }
-}
-
-///|
-/// Update focused node, automatically maintaining `TW_STATE_FOCUSED`, `TW_STATE_FOCUS_VISIBLE`,
-/// and ancestor `TW_STATE_FOCUS_WITHIN` flags.
-pub fn[Handle] FabricTree::set_focused(
-  self : FabricTree[Handle],
-  node_id : Int32?,
-  via_keyboard~ : Bool = false,
-) -> Unit {
-  if self.focused_id == node_id && self.focus_via_keyboard == via_keyboard {
-    return
-  }
-  match self.focused_id {
-    Some(prev) => {
-      self.set_node_state_flag(prev, @Tailwind.TW_STATE_FOCUSED, false)
-      self.set_node_state_flag(prev, @Tailwind.TW_STATE_FOCUS_VISIBLE, false)
-      self.set_ancestor_focus_within(prev, false)
-    }
-    None => ()
-  }
-  self.focused_id = node_id
-  self.focus_via_keyboard = via_keyboard
-  match node_id {
-    Some(next) => {
-      self.set_node_state_flag(next, @Tailwind.TW_STATE_FOCUSED, true)
-      self.set_node_state_flag(
-        next,
-        @Tailwind.TW_STATE_FOCUS_VISIBLE,
-        via_keyboard,
-      )
-      self.set_ancestor_focus_within(next, true)
-    }
-    None => ()
-  }
-}
-
-///|
-fn[Handle] FabricTree::set_ancestor_focus_within(
-  self : FabricTree[Handle],
-  start_id : Int32,
-  active : Bool,
-) -> Unit {
-  let mut cur = start_id
-  for _ in 0..<128 {
-    match self.nodes.get(cur) {
-      Some(n) => {
-        self.set_node_state_flag(cur, @Tailwind.TW_STATE_FOCUS_WITHIN, active)
-        if n.parent <= 0 || n.parent == cur {
-          break
-        }
-        cur = n.parent
-      }
-      None => break
-    }
-  }
-}
-
-///|
-/// Update host window active/key state (`window-inactive:` variant & inactive accent dimming).
-pub fn[Handle] FabricTree::set_window_active(
-  self : FabricTree[Handle],
-  active : Bool,
-) -> Unit {
-  if self.window_active != active {
-    self.window_active = active
-    self.mark_subtree_style_dirty(self.root_id_val)
-  }
-}
-
-///|
-/// Update Light/Dark appearance.
-pub fn[Handle] FabricTree::set_dark_mode(
-  self : FabricTree[Handle],
-  dark : Bool,
-) -> Unit {
-  if self.dark != dark {
-    self.dark = dark
-    self.mark_subtree_style_dirty(self.root_id_val)
-  }
-}
-
-///|
-/// Update the active `DesignSystemSpec` (e.g. switching `default` / `shadcn` / `8bit`).
-pub fn[Handle] FabricTree::set_design_system(
-  self : FabricTree[Handle],
-  design : @TailwindTokens.DesignSystemSpec,
-) -> Unit {
-  if self.style_engine.design().cache_key() != design.cache_key() {
-    self.style_engine.set_design(design)
-    self.mark_subtree_style_dirty(self.root_id_val)
-  }
-}
-
-///|
-/// Update root viewport size and backing scale factor.
-pub fn[Handle] FabricTree::set_viewport(
-  self : FabricTree[Handle],
-  width : Double,
-  height : Double,
-  scale_factor~ : Double = 1.0,
-) -> Unit {
-  if self.viewport_w != width ||
-    self.viewport_h != height ||
-    self.scale_factor != scale_factor {
-    self.viewport_w = width
-    self.viewport_h = height
-    self.scale_factor = scale_factor
-    self.mark_subtree_style_dirty(self.root_id_val)
-  }
-}
-
-///|
-/// Update reduce-motion preference.
-pub fn[Handle] FabricTree::set_reduce_motion(
-  self : FabricTree[Handle],
-  reduce : Bool,
-) -> Unit {
-  if self.reduce_motion != reduce {
-    self.reduce_motion = reduce
-    self.tree_dirty = true
-  }
-}
-
-///|
-/// Update right-to-left layout direction.
-pub fn[Handle] FabricTree::set_rtl(
-  self : FabricTree[Handle],
-  rtl : Bool,
-) -> Unit {
-  if self.rtl != rtl {
-    self.rtl = rtl
-    self.tree_dirty = true
-  }
-}
-
-///|
-/// Return `true` when the tree has uncommitted mutations.
-pub fn[Handle] FabricTree::is_dirty(self : FabricTree[Handle]) -> Bool {
-  self.tree_dirty
-}
-
-///|
-/// Return `true` when active CSS transitions require display frame ticks.
-pub fn[Handle] FabricTree::has_active_transitions(
-  self : FabricTree[Handle],
-) -> Bool {
-  self.transitions.has_active()
-}
-
-///|
-/// Return the resolved `NodeVisuals` for `node_id` (for diagnostics & tests).
-pub fn[Handle] FabricTree::visuals_of(
-  self : FabricTree[Handle],
-  node_id : Int32,
-) -> @FabricStyle.NodeVisuals? {
-  self.nodes.get(node_id).map(fn(n) { n.resolved_visuals })
-}
-
-///|
-/// Return the materialized backend handle of `node_id`, or `None` if elided (virtual).
-pub fn[Handle] FabricTree::handle_of(
-  self : FabricTree[Handle],
-  node_id : Int32,
-) -> Handle? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.handle
-    None => None
-  }
-}
-
-///|
-/// Return the last committed layout frame of `node_id`.
-pub fn[Handle] FabricTree::frame_of(
-  self : FabricTree[Handle],
-  node_id : Int32,
-) -> @Taffy.Rect? {
-  match self.nodes.get(node_id) {
-    Some(n) => n.committed_frame
-    None => None
   }
 }
