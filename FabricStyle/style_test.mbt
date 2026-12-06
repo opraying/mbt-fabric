@@ -247,4 +247,183 @@ test "can_elide_view detects pure layout containers vs painted/interactive/syste
     ),
   )
   assert_false(@FabricStyle.can_elide_view(sys.visuals))
+  let no_select = engine.resolve(class_str="select-none")
+  assert_false(@FabricStyle.can_elide_view(no_select.visuals))
+  let snap_item = engine.resolve(class_str="snap-center")
+  assert_false(@FabricStyle.can_elide_view(snap_item.visuals))
+}
+
+///|
+test "user-select cascade: 4 states, later-wins, variant gating, and inline Unset" {
+  let engine = @FabricStyle.StyleEngine::new()
+  assert_eq(engine.resolve_user_select(""), Default)
+  assert_eq(engine.resolve_user_select("w-full overflow-y-auto"), Default)
+  assert_eq(@FabricStyle.UserSelectMode::Default.to_css(), "")
+  assert_true(@FabricStyle.UserSelectMode::Default.is_selectable())
+
+  assert_eq(engine.resolve_user_select("select-none"), None_)
+  assert_eq(@FabricStyle.UserSelectMode::None_.to_css(), "none")
+  assert_false(@FabricStyle.UserSelectMode::None_.is_selectable())
+
+  assert_eq(engine.resolve_user_select("select-text"), Text)
+  assert_eq(@FabricStyle.UserSelectMode::Text.to_css(), "text")
+  assert_true(@FabricStyle.UserSelectMode::Text.is_selectable())
+
+  assert_eq(engine.resolve_user_select("select-auto"), Auto)
+  assert_eq(@FabricStyle.UserSelectMode::Auto.to_css(), "auto")
+
+  assert_eq(engine.resolve_user_select("select-all"), All)
+  assert_eq(@FabricStyle.UserSelectMode::All.to_css(), "all")
+
+  // Later token wins across all 4 modes
+  assert_eq(engine.resolve_user_select("select-text select-none"), None_)
+  assert_eq(engine.resolve_user_select("select-none select-all"), All)
+  assert_eq(engine.resolve_user_select("select-all select-auto"), Auto)
+
+  // Prefixed variants are inactive without matching state/breakpoint
+  assert_eq(engine.resolve_user_select("hover:select-none"), Default)
+  assert_eq(engine.resolve_user_select("focus:select-text"), Default)
+  assert_eq(engine.resolve_user_select("md:select-all"), Default)
+
+  // Live hover state activates and exits cleanly via StyleEngine::resolve
+  let hovered = engine.resolve(
+    class_str="hover:select-none",
+    states=@Tailwind.TW_STATE_HOVERED,
+  )
+  assert_eq(hovered.visuals.view.user_select, None_)
+  let unhovered = engine.resolve(class_str="hover:select-none", states=0U)
+  assert_eq(unhovered.visuals.view.user_select, Default)
+  let (vp, changed) = @FabricStyle.diff_visuals(
+    Some(hovered.visuals),
+    unhovered.visuals,
+  )
+  assert_true(changed)
+  assert_eq(vp.user_select, Set(Default))
+
+  // Inline StylePatch override & Unset fallback to class
+  let inline_over : @FabricStyle.StylePatch = {
+    ..@FabricStyle.StylePatch::empty(),
+    user_select: Override(None_),
+  }
+  let r_over = engine.resolve(class_str="select-text", inline_patch=inline_over)
+  assert_eq(r_over.visuals.view.user_select, None_)
+  let inline_unset : @FabricStyle.StylePatch = {
+    ..@FabricStyle.StylePatch::empty(),
+    user_select: Unset,
+  }
+  let r_unset = engine.resolve(
+    class_str="select-text",
+    inline_patch=inline_unset,
+  )
+  assert_eq(r_unset.visuals.view.user_select, Text)
+
+  // Native SetUserSelectMode: hover:select-all, !important rank, and window-inactive:select-all
+  let hover_all_off = engine.resolve(class_str="hover:select-all", states=0U)
+  assert_eq(hover_all_off.visuals.view.user_select, Default)
+  let hover_all_on = engine.resolve(
+    class_str="hover:select-all",
+    states=@Tailwind.TW_STATE_HOVERED,
+  )
+  assert_eq(hover_all_on.visuals.view.user_select, All)
+  assert_eq(engine.resolve_user_select("!select-none select-all"), None_)
+  let win_inactive_inh : @FabricStyle.InheritedContext = {
+    ..@FabricStyle.InheritedContext::default(),
+    window_active: false,
+  }
+  let win_inactive_all = engine.resolve(
+    class_str="window-inactive:select-all",
+    inherited=win_inactive_inh,
+  )
+  assert_eq(win_inactive_all.visuals.view.user_select, All)
+}
+
+///|
+test "scroll CSS cascade: behavior, snap, padding/margin, overscroll, ordering, and spacing_unit" {
+  let engine = @FabricStyle.StyleEngine::new()
+
+  let smooth = engine.resolve_scroll_style("overflow-auto scroll-smooth")
+  assert_eq(smooth.behavior, Smooth)
+  assert_eq(smooth.behavior_css(), "smooth")
+
+  let auto = engine.resolve_scroll_style("scroll-auto")
+  assert_eq(auto.behavior_css(), "auto")
+
+  let snap = engine.resolve_scroll_style("snap-x snap-mandatory")
+  assert_eq(snap.snap_type_css(), "x mandatory")
+  let snap_rev = engine.resolve_scroll_style("snap-mandatory snap-x")
+  assert_eq(snap_rev.snap_type_css(), "x mandatory")
+  let prox = engine.resolve_scroll_style("snap-y")
+  assert_eq(prox.snap_type_css(), "y proximity")
+  let align = engine.resolve_scroll_style("snap-center snap-always")
+  assert_eq(align.snap_align_css(), "center")
+  assert_eq(align.snap_stop_css(), "always")
+  let none = engine.resolve_scroll_style("snap-none")
+  assert_eq(none.snap_type_css(), "none")
+  let none_after = engine.resolve_scroll_style(
+    "snap-x snap-mandatory snap-none",
+  )
+  assert_eq(none_after.snap_type_css(), "none")
+
+  let pad = engine.resolve_scroll_style("scroll-px-6")
+  assert_true(pad.has_padding())
+  assert_eq(pad.pad_left, Some(24.0))
+  assert_eq(pad.pad_right, Some(24.0))
+  assert_eq(pad.pad_top, None)
+  assert_eq(pad.padding_left_css(), "24px")
+  assert_eq(pad.padding_right_css(), "24px")
+  assert_eq(pad.padding_top_css(), "")
+  assert_eq(pad.padding_insets(), (0.0, 24.0, 0.0, 24.0))
+
+  // Shorthand before longhand vs longhand before shorthand
+  let all = engine.resolve_scroll_style("scroll-p-4 scroll-pt-2")
+  assert_eq(all.pad_top, Some(8.0))
+  assert_eq(all.pad_left, Some(16.0))
+  let all_rev = engine.resolve_scroll_style("scroll-pt-2 scroll-p-4")
+  assert_eq(all_rev.pad_top, Some(16.0))
+  assert_eq(all_rev.pad_left, Some(16.0))
+
+  // Arbitrary length & negative scroll-margin
+  let arb = engine.resolve_scroll_style("scroll-p-[12px] -scroll-mt-2")
+  assert_eq(arb.pad_top, Some(12.0))
+  assert_eq(arb.pad_right, Some(12.0))
+  assert_eq(arb.margin_top, Some(-8.0))
+  assert_eq(arb.margin_top_css(), "-8px")
+
+  // Logical scroll-ps-4 respects RTL
+  let rtl_inh : @FabricStyle.InheritedContext = {
+    ..@FabricStyle.InheritedContext::default(),
+    rtl: true,
+    viewport_w: 0.0,
+  }
+  let rtl_pad = engine.resolve_scroll_style("scroll-ps-4", inherited=rtl_inh)
+  assert_eq(rtl_pad.pad_right, Some(16.0))
+  assert_eq(rtl_pad.pad_left, None)
+
+  // Overscroll shorthand + axis longhand ordering
+  let ov = engine.resolve_scroll_style("overscroll-contain overscroll-y-none")
+  assert_eq(ov.overscroll_css(), "contain")
+  assert_eq(ov.overscroll_x_css(), "")
+  assert_eq(ov.overscroll_y_css(), "none")
+  assert_eq(ov.effective_overscroll(vertical=true), None_)
+  assert_eq(ov.effective_overscroll(vertical=false), Contain)
+  let ov_rev = engine.resolve_scroll_style(
+    "overscroll-y-none overscroll-contain",
+  )
+  assert_eq(ov_rev.overscroll_css(), "contain")
+  assert_eq(ov_rev.overscroll_y_css(), "")
+  assert_eq(ov_rev.effective_overscroll(vertical=true), Contain)
+
+  // Prefixed variants ignored in static resolution
+  let ignored = engine.resolve_scroll_style("hover:scroll-smooth md:snap-x")
+  assert_false(ignored.is_specified())
+
+  // Custom design spacing_unit propagates through Tailwind compiler
+  let ds = @TailwindTokens.default_design_system().extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    spacing_unit: Some(8.0),
+  })
+  let custom_engine = @FabricStyle.StyleEngine::new(design=ds)
+  let scaled = custom_engine.resolve_scroll_style("scroll-px-6")
+  assert_eq(scaled.pad_left, Some(48.0))
+  assert_eq(scaled.padding_left_css(), "48px")
 }

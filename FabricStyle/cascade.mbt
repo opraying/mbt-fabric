@@ -72,14 +72,14 @@ pub fn StyleEngine::resolve(
     }
     None => ()
   }
-  let (resolved, class_props) = if can_use_cache {
+  let (resolved, class_props, tw_user_select, tw_scroll) = if can_use_cache {
     let ck : CacheKey = {
       class_str: class_str.to_owned(),
       design_key: self.design.cache_key(),
       dark: (deps & (@Tailwind.TW_DEP_DARK | @Tailwind.TW_DEP_THEME)) != 0U &&
       inherited.dark,
       window_active: !user_entry.has_window_inactive || inherited.window_active,
-      rtl: (deps & @Tailwind.TW_DEP_RTL) != 0U && inherited.rtl,
+      rtl: inherited.rtl,
       reduce_motion: (deps & @Tailwind.TW_DEP_MOTION) != 0U &&
       inherited.reduce_motion,
       states: if (deps & @Tailwind.TW_DEP_STATE) != 0U {
@@ -129,11 +129,18 @@ pub fn StyleEngine::resolve(
             None => ()
           }
         }
+        let (us, sc) = resolve_interactivity_entries(
+          None,
+          user_entry,
+          tw_ctx,
+          inherited.window_active,
+          inherited.rtl,
+        )
         if self.resolved_cache.length() >= 2048 {
           self.resolved_cache.clear()
         }
-        self.resolved_cache[ck] = (rs, cp)
-        (rs, cp)
+        self.resolved_cache[ck] = (rs, cp, us, sc)
+        (rs, cp, us, sc)
       }
     }
   } else {
@@ -158,7 +165,14 @@ pub fn StyleEngine::resolve(
         None => ()
       }
     }
-    (rs, cp)
+    let (us, sc) = resolve_interactivity_entries(
+      base_entry,
+      user_entry,
+      tw_ctx,
+      inherited.window_active,
+      inherited.rtl,
+    )
+    (rs, cp, us, sc)
   }
   // Build ViewVisuals and TextVisuals starting from InheritedContext -> base_patch -> Tailwind -> state_patches -> inline_patch.
   let mut view = ViewVisuals::default()
@@ -281,6 +295,12 @@ pub fn StyleEngine::resolve(
   }
   if resolved.pointer_events == Some(@TailwindTokens.PointerEvents::None_) {
     view = { ..view, pointer_events_none: true, }
+  }
+  if tw_user_select != Default {
+    view = { ..view, user_select: tw_user_select, }
+  }
+  if tw_scroll.is_specified() {
+    view = { ..view, scroll: tw_scroll, }
   }
   // Typography from Tailwind.
   match resolved.text_color {
@@ -457,12 +477,22 @@ pub fn StyleEngine::resolve(
     }
   }
   // Compute child InheritedContext (propagating typography + `--*` CSS custom props).
-  let next_custom_props = if resolved.custom_props.is_empty() {
+  let mut has_css_vars = false
+  resolved.custom_props.each(fn(k, _v) {
+    if k.has_prefix("--") {
+      has_css_vars = true
+    }
+  })
+  let next_custom_props = if !has_css_vars {
     inherited.custom_props
   } else {
     let merged : Map[String, String] = Map([])
     inherited.custom_props.each(fn(k, v) { merged[k] = v })
-    resolved.custom_props.each(fn(k, v) { merged[k] = v })
+    resolved.custom_props.each(fn(k, v) {
+      if k.has_prefix("--") {
+        merged[k] = v
+      }
+    })
     merged
   }
   let child_inherited : InheritedContext = {

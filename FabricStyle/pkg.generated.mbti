@@ -79,6 +79,16 @@ pub(all) struct NodeVisuals {
 }
 pub fn NodeVisuals::default() -> Self
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum OverscrollMode {
+  Default
+  Auto
+  Contain
+  None_
+}
+pub fn OverscrollMode::parse(StringView) -> Self?
+pub fn OverscrollMode::to_css(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) enum PatchVal[T] {
   Keep
@@ -103,6 +113,92 @@ pub(all) struct ResolvedNodeStyle {
   has_window_inactive : Bool
 }
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScrollBehaviorMode {
+  Default
+  Auto
+  Smooth
+}
+pub fn ScrollBehaviorMode::parse(StringView) -> Self?
+pub fn ScrollBehaviorMode::to_css(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScrollSnapAlign {
+  Default
+  None_
+  Start
+  End
+  Center
+}
+pub fn ScrollSnapAlign::parse(StringView) -> Self?
+pub fn ScrollSnapAlign::to_css(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScrollSnapAxis {
+  Default
+  None_
+  X
+  Y
+  Both
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScrollSnapStop {
+  Default
+  Normal
+  Always
+}
+pub fn ScrollSnapStop::parse(StringView) -> Self?
+pub fn ScrollSnapStop::to_css(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScrollSnapStrictness {
+  Proximity
+  Mandatory
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScrollStyleSpec {
+  behavior : ScrollBehaviorMode
+  snap_axis : ScrollSnapAxis
+  snap_strictness : ScrollSnapStrictness
+  snap_align : ScrollSnapAlign
+  snap_stop : ScrollSnapStop
+  overscroll : OverscrollMode
+  overscroll_x : OverscrollMode
+  overscroll_y : OverscrollMode
+  pad_top : Double?
+  pad_right : Double?
+  pad_bottom : Double?
+  pad_left : Double?
+  margin_top : Double?
+  margin_right : Double?
+  margin_bottom : Double?
+  margin_left : Double?
+}
+pub fn ScrollStyleSpec::behavior_css(Self) -> String
+pub fn ScrollStyleSpec::default() -> Self
+pub fn ScrollStyleSpec::effective_overscroll(Self, vertical~ : Bool) -> OverscrollMode
+pub fn ScrollStyleSpec::effective_overscroll_x(Self) -> OverscrollMode
+pub fn ScrollStyleSpec::effective_overscroll_y(Self) -> OverscrollMode
+pub fn ScrollStyleSpec::has_padding(Self) -> Bool
+pub fn ScrollStyleSpec::is_specified(Self) -> Bool
+pub fn ScrollStyleSpec::margin_bottom_css(Self) -> String
+pub fn ScrollStyleSpec::margin_left_css(Self) -> String
+pub fn ScrollStyleSpec::margin_right_css(Self) -> String
+pub fn ScrollStyleSpec::margin_top_css(Self) -> String
+pub fn ScrollStyleSpec::overscroll_css(Self) -> String
+pub fn ScrollStyleSpec::overscroll_x_css(Self) -> String
+pub fn ScrollStyleSpec::overscroll_y_css(Self) -> String
+pub fn ScrollStyleSpec::padding_bottom_css(Self) -> String
+pub fn ScrollStyleSpec::padding_insets(Self) -> (Double, Double, Double, Double)
+pub fn ScrollStyleSpec::padding_left_css(Self) -> String
+pub fn ScrollStyleSpec::padding_right_css(Self) -> String
+pub fn ScrollStyleSpec::padding_top_css(Self) -> String
+pub fn ScrollStyleSpec::snap_align_css(Self) -> String
+pub fn ScrollStyleSpec::snap_stop_css(Self) -> String
+pub fn ScrollStyleSpec::snap_type_css(Self) -> String
+
 pub struct StyleEngine {
   // private fields
 }
@@ -114,6 +210,8 @@ pub fn StyleEngine::design(Self) -> @TailwindTokens.DesignSystemSpec
 pub fn StyleEngine::has_dynamic_deps(Self, StringView) -> Bool
 pub fn StyleEngine::new(design? : @TailwindTokens.DesignSystemSpec) -> Self
 pub fn StyleEngine::resolve(Self, class_str? : StringView, base_class? : StringView, base_patch? : StylePatch, inline_patch? : StylePatch, state_patches? : ArrayView[(UInt32, StylePatch)], inherited? : InheritedContext, states? : UInt32, position? : UInt32, group_states? : Map[String, UInt32], peer_states? : Map[String, UInt32], data_attrs? : Map[String, String], aria_attrs? : Map[String, String], default_chrome? : ChromeMode, chrome_override? : ChromeMode, default_row? : Bool, parent_space_x? : Double, parent_space_y? : Double) -> ResolvedNodeStyle
+pub fn StyleEngine::resolve_scroll_style(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> ScrollStyleSpec
+pub fn StyleEngine::resolve_user_select(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> UserSelectMode
 pub fn StyleEngine::set_design(Self, @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn StyleEngine::should_restyle(Self, StringView, @Tailwind.TwContext, @Tailwind.TwContext, window_active_changed? : Bool) -> Bool
 pub fn StyleEngine::tracked_states(Self, StringView) -> UInt32
@@ -150,6 +248,8 @@ pub(all) struct StylePatch {
   text_decoration : PropOverride[Int32]
   tint_color : PropOverride[@TailwindTokens.RgbaColor]
   control_size : PropOverride[ControlSize]
+  user_select : PropOverride[UserSelectMode]
+  scroll : PropOverride[ScrollStyleSpec]
 }
 pub fn StylePatch::empty() -> Self
 
@@ -251,6 +351,18 @@ pub fn TransitionTracker::remove_node(Self, Int32) -> Unit
 pub fn TransitionTracker::step(Self, Double) -> Array[(Int32, NodeVisuals)]
 pub fn TransitionTracker::sync_target(Self, Int32, NodeVisuals?, NodeVisuals, reduce_motion? : Bool) -> NodeVisuals
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum UserSelectMode {
+  Default
+  None_
+  Text
+  Auto
+  All
+}
+pub fn UserSelectMode::is_selectable(Self) -> Bool
+pub fn UserSelectMode::parse(StringView) -> Self?
+pub fn UserSelectMode::to_css(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ViewVisuals {
   background : @TailwindTokens.RgbaColor
@@ -267,6 +379,8 @@ pub(all) struct ViewVisuals {
   hidden : Bool
   cursor : @TailwindTokens.CursorStyleSpec?
   pointer_events_none : Bool
+  user_select : UserSelectMode
+  scroll : ScrollStyleSpec
 }
 pub fn ViewVisuals::default() -> Self
 pub fn ViewVisuals::is_visually_empty(Self) -> Bool
@@ -288,6 +402,8 @@ pub(all) struct VisualPatch {
   hidden : PatchVal[Bool]
   cursor : PatchVal[@TailwindTokens.CursorStyleSpec?]
   pointer_events_none : PatchVal[Bool]
+  user_select : PatchVal[UserSelectMode]
+  scroll : PatchVal[ScrollStyleSpec]
   text_color : PatchVal[@TailwindTokens.RgbaColor]
   font_size : PatchVal[Double]
   font_weight : PatchVal[Int32]

@@ -7,6 +7,7 @@
 pub struct ScrollAndVirtualList {
   scrolls : Map[Int32, ScrollViewState]
   lists : Map[Int32, VirtualListState]
+  scroll_styles : Map[Int32, ScrollStyleSpec]
   mut pending_events : Array[GuestEvent]
   priv layout_commits : Array[(Int32, Rect, Transform2D, Double)]
 }
@@ -14,7 +15,13 @@ pub struct ScrollAndVirtualList {
 ///|
 /// Create an empty `ScrollAndVirtualList` controller.
 pub fn ScrollAndVirtualList::new() -> ScrollAndVirtualList {
-  { scrolls: Map([]), lists: Map([]), pending_events: [], layout_commits: [], }
+  {
+    scrolls: Map([]),
+    lists: Map([]),
+    scroll_styles: Map([]),
+    pending_events: [],
+    layout_commits: [],
+  }
 }
 
 ///|
@@ -23,6 +30,10 @@ pub fn ScrollAndVirtualList::register_scroll(
   self : ScrollAndVirtualList,
   state : ScrollViewState,
 ) -> Unit {
+  match self.scroll_styles.get(state.id) {
+    Some(st) => state.apply_scroll_style(st)
+    None => ()
+  }
   self.scrolls.set(state.id, state)
 }
 
@@ -46,16 +57,19 @@ pub fn ScrollAndVirtualList::register_list(
       }
       existing.dirty = true
     }
-    None =>
-      self.scrolls.set(
+    None => {
+      let created = ScrollViewState::new(
         list.list_id,
-        ScrollViewState::new(
-          list.list_id,
-          horizontal=list.horizontal,
-          content_w=cw,
-          content_h=ch,
-        ),
+        horizontal=list.horizontal,
+        content_w=cw,
+        content_h=ch,
       )
+      match self.scroll_styles.get(list.list_id) {
+        Some(st) => created.apply_scroll_style(st)
+        None => ()
+      }
+      self.scrolls.set(list.list_id, created)
+    }
   }
 }
 
@@ -426,4 +440,52 @@ pub fn ScrollAndVirtualList::zoom_to(
       }
     }
   }
+}
+
+///|
+/// Apply or clear `ScrollStyleSpec` for node `id` (preserved across deferred `register_scroll`).
+pub fn ScrollAndVirtualList::set_scroll_style(
+  self : ScrollAndVirtualList,
+  id : Int32,
+  style : ScrollStyleSpec,
+) -> Unit {
+  if style.is_specified() {
+    self.scroll_styles.set(id, style)
+  } else {
+    self.scroll_styles.remove(id)
+  }
+  match self.scrolls.get(id) {
+    Some(s) => s.apply_scroll_style(style)
+    None => ()
+  }
+}
+
+///|
+/// Return the active `ScrollStyleSpec` stored for node `id`, if specified.
+pub fn ScrollAndVirtualList::scroll_style(
+  self : ScrollAndVirtualList,
+  id : Int32,
+) -> ScrollStyleSpec? {
+  self.scroll_styles.get(id)
+}
+
+///|
+/// Remove all retained scroll, virtual list, and scroll style state for node `id`.
+pub fn ScrollAndVirtualList::remove_node(
+  self : ScrollAndVirtualList,
+  id : Int32,
+) -> Unit {
+  self.scrolls.remove(id)
+  self.lists.remove(id)
+  self.scroll_styles.remove(id)
+}
+
+///|
+/// Clear all retained scroll and virtual list state.
+pub fn ScrollAndVirtualList::reset(self : ScrollAndVirtualList) -> Unit {
+  self.scrolls.clear()
+  self.lists.clear()
+  self.scroll_styles.clear()
+  self.pending_events = []
+  self.layout_commits.clear()
 }

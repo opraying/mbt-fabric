@@ -219,6 +219,8 @@ pub(all) struct ViewVisuals {
   hidden : Bool
   cursor : @TailwindTokens.CursorStyleSpec?
   pointer_events_none : Bool
+  user_select : UserSelectMode
+  scroll : ScrollStyleSpec
 }
 
 ///|
@@ -239,6 +241,8 @@ pub fn ViewVisuals::default() -> ViewVisuals {
     hidden: false,
     cursor: None,
     pointer_events_none: false,
+    user_select: Default,
+    scroll: ScrollStyleSpec::default(),
   }
 }
 
@@ -266,7 +270,9 @@ pub fn ViewVisuals::is_visually_empty(self : ViewVisuals) -> Bool {
   !self.clips &&
   !self.hidden &&
   self.cursor is None &&
-  !self.pointer_events_none
+  !self.pointer_events_none &&
+  self.user_select == Default &&
+  !self.scroll.is_specified()
 }
 
 ///|
@@ -369,6 +375,8 @@ pub(all) struct StylePatch {
   text_decoration : PropOverride[Int32]
   tint_color : PropOverride[@TailwindTokens.RgbaColor]
   control_size : PropOverride[ControlSize]
+  user_select : PropOverride[UserSelectMode]
+  scroll : PropOverride[ScrollStyleSpec]
 }
 
 ///|
@@ -405,6 +413,8 @@ pub fn StylePatch::empty() -> StylePatch {
     text_decoration: Unchanged,
     tint_color: Unchanged,
     control_size: Unchanged,
+    user_select: Unchanged,
+    scroll: Unchanged,
   }
 }
 

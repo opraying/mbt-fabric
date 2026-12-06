@@ -114,6 +114,20 @@ pub fn ViewPropsPatch::diff_from(
     }
     _ => None
   }
+  let user_select = match self.user_select {
+    Some(v) if prev.user_select != Some(v) => {
+      changed = true
+      Some(v)
+    }
+    _ => None
+  }
+  let scroll = match self.scroll {
+    Some(v) if prev.scroll != Some(v) => {
+      changed = true
+      Some(v)
+    }
+    _ => None
+  }
   let focusable = match self.focusable {
     Some(v) if prev.focusable != Some(v) => {
       changed = true
@@ -390,6 +404,8 @@ pub fn ViewPropsPatch::diff_from(
       hidden,
       clips,
       pointer_events,
+      user_select,
+      scroll,
       focusable,
       focused_visual,
       image_uri,

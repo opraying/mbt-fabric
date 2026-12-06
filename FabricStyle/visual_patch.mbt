@@ -52,6 +52,8 @@ fn mask_base_patch_by_inline(
         text_decoration: mask_override(bp.text_decoration, ip.text_decoration),
         tint_color: mask_override(bp.tint_color, ip.tint_color),
         control_size: mask_override(bp.control_size, ip.control_size),
+        user_select: mask_override(bp.user_select, ip.user_select),
+        scroll: mask_override(bp.scroll, ip.scroll),
       })
     _ => base_patch
   }
@@ -282,6 +284,16 @@ fn apply_visual_patch(
   match patch.transform {
     Override(tr) => v = { ..v, transform: tr, }
     Unset => v = { ..v, transform: fallback_view.transform, }
+    Unchanged => ()
+  }
+  match patch.user_select {
+    Override(us) => v = { ..v, user_select: us, }
+    Unset => v = { ..v, user_select: fallback_view.user_select, }
+    Unchanged => ()
+  }
+  match patch.scroll {
+    Override(sc) => v = { ..v, scroll: sc, }
+    Unset => v = { ..v, scroll: fallback_view.scroll, }
     Unchanged => ()
   }
   match patch.text_color {

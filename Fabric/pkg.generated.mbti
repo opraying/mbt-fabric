@@ -918,6 +918,7 @@ pub(all) enum ScreenAnimation {
 pub struct ScrollAndVirtualList {
   scrolls : Map[Int32, ScrollViewState]
   lists : Map[Int32, VirtualListState]
+  scroll_styles : Map[Int32, @FabricStyle.ScrollStyleSpec]
   mut pending_events : Array[GuestEvent]
   // private fields
 }
@@ -930,8 +931,12 @@ pub fn ScrollAndVirtualList::measure_list_item(Self, Int32, Int32, Double, Doubl
 pub fn ScrollAndVirtualList::new() -> Self
 pub fn ScrollAndVirtualList::register_list(Self, VirtualListState) -> Unit
 pub fn ScrollAndVirtualList::register_scroll(Self, ScrollViewState) -> Unit
+pub fn ScrollAndVirtualList::remove_node(Self, Int32) -> Unit
+pub fn ScrollAndVirtualList::reset(Self) -> Unit
+pub fn ScrollAndVirtualList::scroll_style(Self, Int32) -> @FabricStyle.ScrollStyleSpec?
 pub fn ScrollAndVirtualList::scroll_to(Self, Int32, Double, Double, Bool, Double) -> Unit
 pub fn ScrollAndVirtualList::set_content_size(Self, Int32, Double, Double) -> Unit
+pub fn ScrollAndVirtualList::set_scroll_style(Self, Int32, @FabricStyle.ScrollStyleSpec) -> Unit
 pub fn ScrollAndVirtualList::set_viewport(Self, Int32, Double, Double) -> Unit
 pub fn ScrollAndVirtualList::take_events(Self) -> Array[GuestEvent]
 pub fn[D : ToolkitDriver] ScrollAndVirtualList::tick_scrolls(Self, Double, D) -> Bool
@@ -961,6 +966,8 @@ pub(all) struct ScrollViewState {
   mut viewport_h : Double
   mut horizontal : Bool
   mut bounces : Bool
+  mut default_bounces : Bool
+  mut scroll_style : @FabricStyle.ScrollStyleSpec
   mut paging : Bool
   mut indicator : Bool
   mut indicator_alpha : Double
@@ -970,12 +977,14 @@ pub(all) struct ScrollViewState {
   mut last_reported_x : Double
   mut last_reported_y : Double
 }
+pub fn ScrollViewState::apply_scroll_style(Self, @FabricStyle.ScrollStyleSpec) -> Unit
 pub fn ScrollViewState::main_max(Self) -> Double
 pub fn ScrollViewState::main_offset(Self) -> Double
 pub fn ScrollViewState::main_viewport(Self) -> Double
 pub fn ScrollViewState::max_x(Self) -> Double
 pub fn ScrollViewState::max_y(Self) -> Double
 pub fn ScrollViewState::new(Int32, viewport_w? : Double, viewport_h? : Double, content_w? : Double, content_h? : Double, horizontal? : Bool, bounces? : Bool, paging? : Bool, indicator? : Bool, min_zoom? : Double, max_zoom? : Double) -> Self
+pub fn ScrollViewState::prefers_smooth_scroll(Self) -> Bool
 pub fn ScrollViewState::wants_frames(Self) -> Bool
 pub fn ScrollViewState::zooms(Self) -> Bool
 
@@ -1107,6 +1116,8 @@ pub(all) struct ViewPropsPatch {
   hidden : Bool?
   clips : Bool?
   pointer_events : PointerEventsMode?
+  user_select : @FabricStyle.UserSelectMode?
+  scroll : @FabricStyle.ScrollStyleSpec?
   focusable : Int32?
   focused_visual : Bool?
   image_uri : String?
@@ -1188,6 +1199,21 @@ pub(all) struct VirtualSlot {
 }
 
 // Type aliases
+pub using @FabricStyle {type OverscrollMode}
+
+pub using @FabricStyle {type ScrollBehaviorMode}
+
+pub using @FabricStyle {type ScrollSnapAlign}
+
+pub using @FabricStyle {type ScrollSnapAxis}
+
+pub using @FabricStyle {type ScrollSnapStop}
+
+pub using @FabricStyle {type ScrollSnapStrictness}
+
+pub using @FabricStyle {type ScrollStyleSpec}
+
+pub using @FabricStyle {type UserSelectMode}
 
 // Traits
 pub(open) trait ToolkitDriver {

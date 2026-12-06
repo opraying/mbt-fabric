@@ -188,6 +188,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(
   self.keymap.remove_node(id)
   self.elements.remove_node(id)
   self.ax.remove_node(id)
+  self.scrolls.remove_node(id)
   self.nav.overlays.retain(o => o.id != id)
   if !deferred {
     self.driver.unmount_node(id, true)
@@ -266,6 +267,10 @@ pub fn[D : ToolkitDriver] FabricCoordinator::patch_props(
   }
   match patch.hidden {
     Some(h) => self.elements.set_node_focus_flags(id, hidden=Some(h))
+    None => ()
+  }
+  match patch.scroll {
+    Some(s) => self.scrolls.set_scroll_style(id, s)
     None => ()
   }
   self.driver.patch_node_props(id, patch)
@@ -554,10 +559,7 @@ pub fn[D] FabricCoordinator::take_guest_events(
 pub fn[D] FabricCoordinator::reset_for_reload(
   self : FabricCoordinator[D],
 ) -> Unit {
-  self.scrolls.scrolls.clear()
-  self.scrolls.lists.clear()
-  self.scrolls.pending_events = []
-  self.scrolls.layout_commits.clear()
+  self.scrolls.reset()
   self.nav.reset()
   self.keymap.root = []
   self.keymap.scoped.clear()

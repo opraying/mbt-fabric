@@ -17,6 +17,8 @@ pub(all) struct VisualPatch {
   hidden : PatchVal[Bool]
   cursor : PatchVal[@TailwindTokens.CursorStyleSpec?]
   pointer_events_none : PatchVal[Bool]
+  user_select : PatchVal[UserSelectMode]
+  scroll : PatchVal[ScrollStyleSpec]
   text_color : PatchVal[@TailwindTokens.RgbaColor]
   font_size : PatchVal[Double]
   font_weight : PatchVal[Int32]
@@ -105,6 +107,12 @@ pub fn diff_visuals(
       next.view.pointer_events_none,
       changed,
     ),
+    user_select: diff_field(
+      pv.map(fn(v) { v.user_select }),
+      next.view.user_select,
+      changed,
+    ),
+    scroll: diff_field(pv.map(fn(v) { v.scroll }), next.view.scroll, changed),
     text_color: diff_field(pt.map(fn(t) { t.color }), next.text.color, changed),
     font_size: diff_field(
       pt.map(fn(t) { t.font_size }),

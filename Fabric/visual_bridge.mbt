@@ -381,6 +381,37 @@ pub fn visual_patch_to_view_props(
       }
     Keep => ()
   }
+  match patch.user_select {
+    Set(Default) =>
+      match prev {
+        Some(p) if p.view.user_select != Default => {
+          out = { ..out, user_select: Some(Default), }
+          changed = true
+        }
+        _ => ()
+      }
+    Set(mode) => {
+      out = { ..out, user_select: Some(mode), }
+      changed = true
+    }
+    Keep => ()
+  }
+  match patch.scroll {
+    Set(spec) =>
+      if spec.is_specified() {
+        out = { ..out, scroll: Some(spec), }
+        changed = true
+      } else {
+        match prev {
+          Some(p) if p.view.scroll.is_specified() => {
+            out = { ..out, scroll: Some(spec), }
+            changed = true
+          }
+          _ => ()
+        }
+      }
+    Keep => ()
+  }
   match patch.text_color {
     Set(tc) =>
       if next.text.color_explicit || prev is Some(_) {

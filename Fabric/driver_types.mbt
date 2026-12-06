@@ -3,6 +3,18 @@
 /// navigation/overlay/accessibility commands, and semantic `GuestEvent`s).
 
 ///|
+pub using @FabricStyle {
+  type UserSelectMode,
+  type ScrollBehaviorMode,
+  type ScrollSnapAxis,
+  type ScrollSnapStrictness,
+  type ScrollSnapAlign,
+  type ScrollSnapStop,
+  type OverscrollMode,
+  type ScrollStyleSpec,
+}
+
+///|
 /// Clamp a floating-point opacity value into `[0.0, 1.0]` (treating `NaN` as `1.0`).
 pub fn clamp_opacity(opacity : Double) -> Double {
   if opacity.is_nan() {
@@ -186,6 +198,8 @@ pub(all) struct ViewPropsPatch {
   hidden : Bool?
   clips : Bool?
   pointer_events : PointerEventsMode?
+  user_select : UserSelectMode?
+  scroll : ScrollStyleSpec?
   focusable : Int32?
   focused_visual : Bool?
   image_uri : String?
@@ -244,6 +258,8 @@ pub fn ViewPropsPatch::empty() -> ViewPropsPatch {
     hidden: None,
     clips: None,
     pointer_events: None,
+    user_select: None,
+    scroll: None,
     focusable: None,
     focused_visual: None,
     image_uri: None,
@@ -314,6 +330,8 @@ pub fn ViewPropsPatch::merge(
     hidden: patch_pick(next.hidden, self.hidden),
     clips: patch_pick(next.clips, self.clips),
     pointer_events: patch_pick(next.pointer_events, self.pointer_events),
+    user_select: patch_pick(next.user_select, self.user_select),
+    scroll: patch_pick(next.scroll, self.scroll),
     focusable: patch_pick(next.focusable, self.focusable),
     focused_visual: patch_pick(next.focused_visual, self.focused_visual),
     image_uri: patch_pick(next.image_uri, self.image_uri),

@@ -50,7 +50,12 @@ pub struct StyleEngine {
   priv parsed_cache : Map[String, ParsedClassEntry]
   priv resolved_cache : Map[
     CacheKey,
-    (@Tailwind.ResolvedStyle, @Tailwind.ClassProps),
+    (
+      @Tailwind.ResolvedStyle,
+      @Tailwind.ClassProps,
+      UserSelectMode,
+      ScrollStyleSpec,
+    ),
   ]
   priv mut cache_hits : Int64
   priv mut cache_misses : Int64

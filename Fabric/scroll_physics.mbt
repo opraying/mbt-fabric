@@ -189,6 +189,8 @@ pub(all) struct ScrollViewState {
   mut viewport_h : Double
   mut horizontal : Bool
   mut bounces : Bool
+  mut default_bounces : Bool
+  mut scroll_style : ScrollStyleSpec
   mut paging : Bool
   mut indicator : Bool
   mut indicator_alpha : Double
@@ -227,6 +229,8 @@ pub fn ScrollViewState::new(
     viewport_h,
     horizontal,
     bounces,
+    default_bounces: bounces,
+    scroll_style: @FabricStyle.ScrollStyleSpec::default(),
     paging,
     indicator,
     indicator_alpha: 0.0,
@@ -242,6 +246,26 @@ pub fn ScrollViewState::new(
 /// Return `true` when zooming is enabled (`max_zoom > min_zoom`).
 pub fn ScrollViewState::zooms(self : ScrollViewState) -> Bool {
   self.max_zoom > self.min_zoom
+}
+
+///|
+/// Synchronize `ScrollStyleSpec` onto `self`, updating bounce behavior from effective axis overscroll.
+pub fn ScrollViewState::apply_scroll_style(
+  self : ScrollViewState,
+  style : ScrollStyleSpec,
+) -> Unit {
+  self.scroll_style = style
+  self.bounces = match style.effective_overscroll(vertical=!self.horizontal) {
+    None_ => false
+    Auto | Contain => true
+    Default => self.default_bounces
+  }
+}
+
+///|
+/// Return `true` when `scroll-smooth` is active on this scroll container.
+pub fn ScrollViewState::prefers_smooth_scroll(self : ScrollViewState) -> Bool {
+  self.scroll_style.behavior == @FabricStyle.ScrollBehaviorMode::Smooth
 }
 
 ///|
