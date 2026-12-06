@@ -457,6 +457,7 @@ pub fn[D] FabricCoordinator::reset_for_reload(
   self.elements.controls.clear()
   self.elements.part_owners.clear()
   self.elements.focus_nodes.clear()
+  self.elements.composing_nodes.clear()
   self.elements.mount_order.clear()
   self.elements.focused_id = 0
   self.elements.focus_visible = false

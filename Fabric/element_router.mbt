@@ -91,6 +91,7 @@ pub struct ElementDeliveryRouter {
   controls : Map[Int32, ElementInstance]
   part_owners : Map[Int32, Int32]
   focus_nodes : Map[Int32, FocusNodeRecord]
+  priv composing_nodes : Map[Int32, Bool]
   mount_order : Array[Int32]
   mut focused_id : Int32
   mut focus_visible : Bool
@@ -104,6 +105,7 @@ pub fn ElementDeliveryRouter::new() -> ElementDeliveryRouter {
     controls: Map([]),
     part_owners: Map([]),
     focus_nodes: Map([]),
+    composing_nodes: Map([]),
     mount_order: [],
     focused_id: 0,
     focus_visible: false,
@@ -205,6 +207,7 @@ pub fn ElementDeliveryRouter::remove_node(
   self.controls.remove(id)
   self.part_owners.remove(id)
   self.focus_nodes.remove(id)
+  self.composing_nodes.remove(id)
   self.mount_order.retain(x => x != id)
   if self.focused_id == id {
     self.focused_id = 0
@@ -246,6 +249,7 @@ pub fn ElementDeliveryRouter::register_control(
     parts: [id],
   })
   self.part_owners.set(id, id)
+  self.composing_nodes.remove(id)
   self.set_node_focus_flags(id, focusable=Some(focusable))
 }
 
@@ -257,6 +261,7 @@ pub fn ElementDeliveryRouter::attach_part(
   part_id : Int32,
 ) -> Unit {
   self.part_owners.set(part_id, root_id)
+  self.composing_nodes.remove(part_id)
   match self.controls.get(root_id) {
     Some(c) => if !c.parts.contains(part_id) { c.parts.push(part_id) }
     None => ()

@@ -105,6 +105,15 @@ pub fn ElementDeliveryRouter::deliver_slider_pan(
 }
 
 ///|
+fn ime_edit_ends_without_commit(
+  was_composing : Bool,
+  composing : Bool,
+  edit_count : Int32,
+) -> Bool {
+  was_composing && !composing && edit_count <= 0
+}
+
+///|
 /// Route native/IME text edit with stale `edit_count` and active composition protection.
 pub fn ElementDeliveryRouter::deliver_input_text(
   self : ElementDeliveryRouter,
@@ -141,6 +150,15 @@ pub fn ElementDeliveryRouter::deliver_input_text(
       true
     }
     None => {
+      let was_composing = self.composing_nodes.contains(node_id)
+      if composing {
+        self.composing_nodes.set(node_id, true)
+        return false
+      }
+      self.composing_nodes.remove(node_id)
+      if ime_edit_ends_without_commit(was_composing, composing, edit_count) {
+        return false
+      }
       self.pending_events.push(InputTextEvent(id=node_id, text~, edit_count~))
       true
     }

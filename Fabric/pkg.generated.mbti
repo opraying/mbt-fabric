@@ -327,6 +327,7 @@ pub struct ElementDeliveryRouter {
   mut focused_id : Int32
   mut focus_visible : Bool
   mut pending_events : Array[GuestEvent]
+  // private fields
 }
 pub fn[D : ToolkitDriver] ElementDeliveryRouter::apply_guest_input_value(Self, Int32, String, Int32, D) -> Bool
 pub fn ElementDeliveryRouter::attach_part(Self, Int32, Int32) -> Unit
