@@ -18,140 +18,81 @@ pub fn to_taffy_style(
   parent_space_y? : Double,
 ) -> @Taffy.LayoutStyle {
   let effective_base = mask_base_patch_by_inline(base_patch, inline_patch)
-  let mut st : @Taffy.LayoutStyle = {
-    ..@Taffy.LayoutStyle::default(),
-    flex_direction: if default_row {
-      @Taffy.FlexDirection::Row
-    } else {
-      @Taffy.FlexDirection::Column
-    },
-    flex_shrink: 0.0,
-    min_width: @Taffy.Dimension::length(0.0),
-    min_height: @Taffy.Dimension::length(0.0),
-    align_items: @Taffy.AlignItems::Stretch,
-    writing_direction: if rtl {
-      @Taffy.WritingDirection::Rtl
-    } else {
-      @Taffy.WritingDirection::Ltr
-    },
-  }
+  let base = @Taffy.LayoutStyle::default()
+  let st = LayoutStyleBuf::new(base, default_row, rtl)
   // 1. Lowest-priority component base defaults (masked by inline `Unset`).
-  match effective_base {
-    Some(bp) => st = apply_layout_patch(st, bp, viewport_w, viewport_h)
-    None => ()
+  if effective_base is Some(bp) {
+    st.apply_patch(bp, viewport_w, viewport_h)
   }
   // 2. Parent space-x/y-* margins (overridable by child classes/inline).
   match (parent_space_x, parent_space_y) {
-    (Some(sx), Some(sy)) =>
-      st = { ..st, margin: { ..st.margin, left: sx, top: sy, }, }
-    (Some(sx), None) => st = { ..st, margin: { ..st.margin, left: sx, }, }
-    (None, Some(sy)) => st = { ..st, margin: { ..st.margin, top: sy, }, }
+    (Some(sx), Some(sy)) => st.margin = { ..st.margin, left: sx, top: sy, }
+    (Some(sx), None) => st.margin = { ..st.margin, left: sx, }
+    (None, Some(sy)) => st.margin = { ..st.margin, top: sy, }
     (None, None) => ()
   }
   // 3. Resolved Tailwind classes.
-  match resolved.display {
-    Some(d) => {
-      st = { ..st, display: tw_display_to_taffy(d), }
-      if (d == Flex || d == InlineFlex) && resolved.flex_direction is None {
-        st = { ..st, flex_direction: @Taffy.FlexDirection::Row, }
-      }
+  if resolved.display is Some(d) {
+    st.display = tw_display_to_taffy(d)
+    if (d == Flex || d == InlineFlex) && resolved.flex_direction is None {
+      st.flex_direction = @Taffy.FlexDirection::Row
     }
-    None => ()
   }
-  match resolved.position {
-    Some(p) => st = { ..st, position: tw_position_to_taffy(p), }
-    None => ()
+  if resolved.position is Some(p) {
+    st.position = tw_position_to_taffy(p)
   }
   match resolved.box_sizing {
-    Some(BorderBox) => st = { ..st, box_sizing: @Taffy.BoxSizing::BorderBox, }
-    Some(ContentBox) => st = { ..st, box_sizing: @Taffy.BoxSizing::ContentBox, }
+    Some(BorderBox) => st.box_sizing = @Taffy.BoxSizing::BorderBox
+    Some(ContentBox) => st.box_sizing = @Taffy.BoxSizing::ContentBox
     None => ()
   }
-  match resolved.flex_direction {
-    Some(d) => st = { ..st, flex_direction: tw_flex_dir_to_taffy(d), }
-    None => ()
+  if resolved.flex_direction is Some(d) {
+    st.flex_direction = tw_flex_dir_to_taffy(d)
   }
-  match resolved.flex_wrap {
-    Some(w) => st = { ..st, flex_wrap: tw_flex_wrap_to_taffy(w), }
-    None => ()
+  if resolved.flex_wrap is Some(w) {
+    st.flex_wrap = tw_flex_wrap_to_taffy(w)
   }
-  match resolved.flex_grow {
-    Some(g) => st = { ..st, flex_grow: g, }
-    None => ()
+  if resolved.flex_grow is Some(g) {
+    st.flex_grow = g
   }
-  match resolved.flex_shrink {
-    Some(s) => st = { ..st, flex_shrink: s, }
-    None => ()
+  if resolved.flex_shrink is Some(s) {
+    st.flex_shrink = s
   }
-  match resolved.flex_basis {
-    Some(b) =>
-      st = {
-        ..st,
-        flex_basis: css_length_to_taffy_dim(b, viewport_w, viewport_h),
-      }
-    None => ()
+  if resolved.flex_basis is Some(b) {
+    st.flex_basis = css_length_to_taffy_dim(b, viewport_w, viewport_h)
   }
-  match resolved.align_items {
-    Some(a) => st = { ..st, align_items: tw_align_items_to_taffy(a), }
-    None => ()
+  if resolved.align_items is Some(a) {
+    st.align_items = tw_align_items_to_taffy(a)
   }
-  match resolved.align_self {
-    Some(a) => st = { ..st, align_self: tw_align_self_to_taffy(a), }
-    None => ()
+  if resolved.align_self is Some(a) {
+    st.align_self = tw_align_self_to_taffy(a)
   }
-  match resolved.align_content {
-    Some(a) => st = { ..st, align_content: tw_align_content_to_taffy(a), }
-    None => ()
+  if resolved.align_content is Some(a) {
+    st.align_content = tw_align_content_to_taffy(a)
   }
-  match resolved.justify_content {
-    Some(j) => st = { ..st, justify_content: tw_justify_to_taffy(j), }
-    None => ()
+  if resolved.justify_content is Some(j) {
+    st.justify_content = tw_justify_to_taffy(j)
   }
-  match resolved.width {
-    Some(w) =>
-      st = { ..st, width: css_length_to_taffy_dim(w, viewport_w, viewport_h), }
-    None => ()
+  if resolved.width is Some(w) {
+    st.width = css_length_to_taffy_dim(w, viewport_w, viewport_h)
   }
-  match resolved.height {
-    Some(h) =>
-      st = { ..st, height: css_length_to_taffy_dim(h, viewport_w, viewport_h), }
-    None => ()
+  if resolved.height is Some(h) {
+    st.height = css_length_to_taffy_dim(h, viewport_w, viewport_h)
   }
-  match resolved.min_width {
-    Some(w) =>
-      st = {
-        ..st,
-        min_width: css_length_to_taffy_dim(w, viewport_w, viewport_h),
-      }
-    None => ()
+  if resolved.min_width is Some(w) {
+    st.min_width = css_length_to_taffy_dim(w, viewport_w, viewport_h)
   }
-  match resolved.max_width {
-    Some(w) =>
-      st = {
-        ..st,
-        max_width: css_length_to_taffy_dim(w, viewport_w, viewport_h),
-      }
-    None => ()
+  if resolved.max_width is Some(w) {
+    st.max_width = css_length_to_taffy_dim(w, viewport_w, viewport_h)
   }
-  match resolved.min_height {
-    Some(h) =>
-      st = {
-        ..st,
-        min_height: css_length_to_taffy_dim(h, viewport_w, viewport_h),
-      }
-    None => ()
+  if resolved.min_height is Some(h) {
+    st.min_height = css_length_to_taffy_dim(h, viewport_w, viewport_h)
   }
-  match resolved.max_height {
-    Some(h) =>
-      st = {
-        ..st,
-        max_height: css_length_to_taffy_dim(h, viewport_w, viewport_h),
-      }
-    None => ()
+  if resolved.max_height is Some(h) {
+    st.max_height = css_length_to_taffy_dim(h, viewport_w, viewport_h)
   }
-  match resolved.aspect_ratio {
-    Some(ar) => st = { ..st, aspect_ratio: Some(ar), }
-    None => ()
+  if resolved.aspect_ratio is Some(ar) {
+    st.aspect_ratio = Some(ar)
   }
   // Padding (with logical start/end).
   let p_left_len = if rtl {
@@ -176,44 +117,41 @@ pub fn to_taffy_style(
       None => resolved.padding_right
     }
   }
-  let pad_has_pct = match
-    (resolved.padding_top, p_right_len, resolved.padding_bottom, p_left_len) {
-    (Some(Percent(_)), _, _, _)
-    | (_, Some(Percent(_)), _, _)
-    | (_, _, Some(Percent(_)), _)
-    | (_, _, _, Some(Percent(_))) => true
-    _ => false
+  let pad_has_pct = resolved.padding_top is Some(Percent(_)) ||
+    p_right_len is Some(Percent(_)) ||
+    resolved.padding_bottom is Some(Percent(_)) ||
+    p_left_len is Some(Percent(_))
+  let cur_pad = st.padding
+  if resolved.padding_top is Some(_) ||
+    p_right_len is Some(_) ||
+    resolved.padding_bottom is Some(_) ||
+    p_left_len is Some(_) {
+    st.padding = {
+      top: css_length_to_edge_px(resolved.padding_top, cur_pad.top),
+      right: css_length_to_edge_px(p_right_len, cur_pad.right),
+      bottom: css_length_to_edge_px(resolved.padding_bottom, cur_pad.bottom),
+      left: css_length_to_edge_px(p_left_len, cur_pad.left),
+    }
   }
-  st = {
-    ..st,
-    padding: {
-      top: css_length_to_edge_px(resolved.padding_top, st.padding.top),
-      right: css_length_to_edge_px(p_right_len, st.padding.right),
-      bottom: css_length_to_edge_px(resolved.padding_bottom, st.padding.bottom),
-      left: css_length_to_edge_px(p_left_len, st.padding.left),
-    },
-    padding_dim: if pad_has_pct {
-      Some({
-        top: css_length_to_edge_dim(
-          resolved.padding_top,
-          @Taffy.Dimension::length(st.padding.top),
-        ),
-        right: css_length_to_edge_dim(
-          p_right_len,
-          @Taffy.Dimension::length(st.padding.right),
-        ),
-        bottom: css_length_to_edge_dim(
-          resolved.padding_bottom,
-          @Taffy.Dimension::length(st.padding.bottom),
-        ),
-        left: css_length_to_edge_dim(
-          p_left_len,
-          @Taffy.Dimension::length(st.padding.left),
-        ),
-      })
-    } else {
-      st.padding_dim
-    },
+  if pad_has_pct {
+    st.padding_dim = Some({
+      top: css_length_to_edge_dim(
+        resolved.padding_top,
+        @Taffy.Dimension::length(cur_pad.top),
+      ),
+      right: css_length_to_edge_dim(
+        p_right_len,
+        @Taffy.Dimension::length(cur_pad.right),
+      ),
+      bottom: css_length_to_edge_dim(
+        resolved.padding_bottom,
+        @Taffy.Dimension::length(cur_pad.bottom),
+      ),
+      left: css_length_to_edge_dim(
+        p_left_len,
+        @Taffy.Dimension::length(cur_pad.left),
+      ),
+    })
   }
   // Margin (with logical start/end and auto).
   let m_left_len = if rtl {
@@ -238,35 +176,41 @@ pub fn to_taffy_style(
       None => resolved.margin_right
     }
   }
-  st = {
-    ..st,
-    margin: {
-      top: css_length_to_edge_px(resolved.margin_top, st.margin.top),
-      right: css_length_to_edge_px(m_right_len, st.margin.right),
-      bottom: css_length_to_edge_px(resolved.margin_bottom, st.margin.bottom),
-      left: css_length_to_edge_px(m_left_len, st.margin.left),
-    },
-    margin_auto: {
+  if resolved.margin_top is Some(_) ||
+    m_right_len is Some(_) ||
+    resolved.margin_bottom is Some(_) ||
+    m_left_len is Some(_) {
+    let cur_mar = st.margin
+    st.margin = {
+      top: css_length_to_edge_px(resolved.margin_top, cur_mar.top),
+      right: css_length_to_edge_px(m_right_len, cur_mar.right),
+      bottom: css_length_to_edge_px(resolved.margin_bottom, cur_mar.bottom),
+      left: css_length_to_edge_px(m_left_len, cur_mar.left),
+    }
+    st.margin_auto = {
       top: resolved.margin_top == Some(Auto),
       right: m_right_len == Some(Auto),
       bottom: resolved.margin_bottom == Some(Auto),
       left: m_left_len == Some(Auto),
-    },
+    }
   }
   // Gaps.
   match resolved.row_gap {
-    Some(Points(px)) => st = { ..st, row_gap: px, row_gap_dim: None, }
+    Some(Points(px)) => {
+      st.row_gap = px
+      st.row_gap_dim = None
+    }
     Some(Percent(pct)) =>
-      st = { ..st, row_gap_dim: Some(@Taffy.Dimension::percent(pct / 100.0)), }
+      st.row_gap_dim = Some(@Taffy.Dimension::percent(pct / 100.0))
     _ => ()
   }
   match resolved.column_gap {
-    Some(Points(px)) => st = { ..st, column_gap: px, column_gap_dim: None, }
+    Some(Points(px)) => {
+      st.column_gap = px
+      st.column_gap_dim = None
+    }
     Some(Percent(pct)) =>
-      st = {
-        ..st,
-        column_gap_dim: Some(@Taffy.Dimension::percent(pct / 100.0)),
-      }
+      st.column_gap_dim = Some(@Taffy.Dimension::percent(pct / 100.0))
     _ => ()
   }
   // Insets.
@@ -292,42 +236,42 @@ pub fn to_taffy_style(
       None => resolved.right
     }
   }
-  st = {
-    ..st,
-    inset: {
+  if resolved.top is Some(_) ||
+    ins_right is Some(_) ||
+    resolved.bottom is Some(_) ||
+    ins_left is Some(_) {
+    let cur_ins = st.inset
+    st.inset = {
       top: match resolved.top {
         Some(v) => css_length_to_taffy_dim(v, viewport_w, viewport_h)
-        None => st.inset.top
+        None => cur_ins.top
       },
       right: match ins_right {
         Some(v) => css_length_to_taffy_dim(v, viewport_w, viewport_h)
-        None => st.inset.right
+        None => cur_ins.right
       },
       bottom: match resolved.bottom {
         Some(v) => css_length_to_taffy_dim(v, viewport_w, viewport_h)
-        None => st.inset.bottom
+        None => cur_ins.bottom
       },
       left: match ins_left {
         Some(v) => css_length_to_taffy_dim(v, viewport_w, viewport_h)
-        None => st.inset.left
+        None => cur_ins.left
       },
-    },
+    }
   }
   // Border box thickness.
   match resolved.border_sides {
     Some(bs) =>
-      st = {
-        ..st,
-        border: {
-          top: bs.top_width,
-          right: bs.right_width,
-          bottom: bs.bottom_width,
-          left: bs.left_width,
-        },
+      st.border = {
+        top: bs.top_width,
+        right: bs.right_width,
+        bottom: bs.bottom_width,
+        left: bs.left_width,
       }
     None =>
       if resolved.border_width > 0.0 {
-        st = { ..st, border: @Taffy.Edges::all(resolved.border_width), }
+        st.border = @Taffy.Edges::all(resolved.border_width)
       }
   }
   // Grid tracks & placement.
@@ -337,18 +281,15 @@ pub fn to_taffy_style(
       for t in tracks {
         arr.push(tw_track_to_taffy(t))
       }
-      st = { ..st, grid_template_columns: arr, }
+      st.grid_template_columns = arr
     }
     None =>
-      match resolved.grid_cols {
-        Some(n) if n > 0 => {
-          let arr : Array[@Taffy.GridTrackSize] = []
-          for _ in 0..<n {
-            arr.push(@Taffy.GridTrackSize::fr(1.0))
-          }
-          st = { ..st, grid_template_columns: arr, }
+      if resolved.grid_cols is Some(n) && n > 0 {
+        let arr : Array[@Taffy.GridTrackSize] = []
+        for _ in 0..<n {
+          arr.push(@Taffy.GridTrackSize::fr(1.0))
         }
-        _ => ()
+        st.grid_template_columns = arr
       }
   }
   match resolved.grid_row_tracks {
@@ -357,77 +298,63 @@ pub fn to_taffy_style(
       for t in tracks {
         arr.push(tw_track_to_taffy(t))
       }
-      st = { ..st, grid_template_rows: arr, }
+      st.grid_template_rows = arr
     }
     None =>
-      match resolved.grid_rows {
-        Some(n) if n > 0 => {
-          let arr : Array[@Taffy.GridTrackSize] = []
-          for _ in 0..<n {
-            arr.push(@Taffy.GridTrackSize::fr(1.0))
-          }
-          st = { ..st, grid_template_rows: arr, }
+      if resolved.grid_rows is Some(n) && n > 0 {
+        let arr : Array[@Taffy.GridTrackSize] = []
+        for _ in 0..<n {
+          arr.push(@Taffy.GridTrackSize::fr(1.0))
         }
-        _ => ()
+        st.grid_template_rows = arr
       }
   }
-  match resolved.grid_auto_flow {
-    Some(f) => st = { ..st, grid_auto_flow: tw_grid_flow_to_taffy(f), }
-    None => ()
+  if resolved.grid_auto_flow is Some(f) {
+    st.grid_auto_flow = tw_grid_flow_to_taffy(f)
   }
-  match resolved.grid_col_start {
-    Some(n) => st = { ..st, grid_column_start: @Taffy.GridLine::line(n), }
-    None => ()
+  if resolved.grid_col_start is Some(n) {
+    st.grid_column_start = @Taffy.GridLine::line(n)
   }
   match resolved.grid_col_end {
-    Some(n) => st = { ..st, grid_column_end: @Taffy.GridLine::line(n), }
+    Some(n) => st.grid_column_end = @Taffy.GridLine::line(n)
     None =>
-      match resolved.col_span {
-        Some(span) if span > 0 =>
-          st = { ..st, grid_column_end: @Taffy.GridLine::span(span), }
-        _ => ()
+      if resolved.col_span is Some(span) && span > 0 {
+        st.grid_column_end = @Taffy.GridLine::span(span)
       }
   }
-  match resolved.grid_row_start {
-    Some(n) => st = { ..st, grid_row_start: @Taffy.GridLine::line(n), }
-    None => ()
+  if resolved.grid_row_start is Some(n) {
+    st.grid_row_start = @Taffy.GridLine::line(n)
   }
   match resolved.grid_row_end {
-    Some(n) => st = { ..st, grid_row_end: @Taffy.GridLine::line(n), }
+    Some(n) => st.grid_row_end = @Taffy.GridLine::line(n)
     None =>
-      match resolved.row_span {
-        Some(span) if span > 0 =>
-          st = { ..st, grid_row_end: @Taffy.GridLine::span(span), }
-        _ => ()
+      if resolved.row_span is Some(span) && span > 0 {
+        st.grid_row_end = @Taffy.GridLine::span(span)
       }
   }
   // Overflow & stacking.
   match resolved.overflow_x {
-    Some(o) => st = { ..st, overflow_x: tw_overflow_to_taffy(o), }
+    Some(o) => st.overflow_x = tw_overflow_to_taffy(o)
     None =>
       if resolved.overflow_hidden {
-        st = { ..st, overflow_x: @Taffy.LayoutOverflow::Hidden, }
+        st.overflow_x = @Taffy.LayoutOverflow::Hidden
       }
   }
   match resolved.overflow_y {
-    Some(o) => st = { ..st, overflow_y: tw_overflow_to_taffy(o), }
+    Some(o) => st.overflow_y = tw_overflow_to_taffy(o)
     None =>
       if resolved.overflow_hidden {
-        st = { ..st, overflow_y: @Taffy.LayoutOverflow::Hidden, }
+        st.overflow_y = @Taffy.LayoutOverflow::Hidden
       }
   }
-  st = {
-    ..st,
-    z_index: resolved.z_index,
-    opacity: resolved.opacity,
-    has_transform: !resolved.transforms.is_empty(),
-    has_filter: resolved.filter is Some(_) ||
-    resolved.backdrop_filter is Some(_),
-  }
+  st.z_index = resolved.z_index
+  st.opacity = resolved.opacity
+  st.has_transform = !resolved.transforms.is_empty()
+  st.has_filter = resolved.filter is Some(_) ||
+    resolved.backdrop_filter is Some(_)
   // 4. Highest-priority inline overrides.
-  match inline_patch {
-    Some(ip) => st = apply_layout_patch(st, ip, viewport_w, viewport_h)
-    None => ()
+  if inline_patch is Some(ip) {
+    st.apply_patch(ip, viewport_w, viewport_h)
   }
-  st
+  st.finish(base)
 }

@@ -356,34 +356,81 @@ pub fn CursorMode::from_tailwind(
 }
 
 ///|
+fn sv_cmp_str(a : StringView, b : String) -> Int32 {
+  let la = a.length()
+  let lb = b.length()
+  let n = if la < lb { la } else { lb }
+  for i in 0..<n {
+    let ca = a.unsafe_get(i)
+    let cb = b.unsafe_get(i)
+    if ca != cb {
+      return if ca < cb { -1 } else { 1 }
+    }
+  }
+  if la < lb {
+    -1
+  } else if la > lb {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+fn sv_eq(a : StringView, b : String) -> Bool {
+  sv_cmp_str(a, b) == 0
+}
+
+///|
+fn[T] bsearch_sv(table : ReadOnlyArray[(String, T)], key : StringView) -> T? {
+  let mut lo = 0
+  let mut hi = table.length() - 1
+  while lo <= hi {
+    let mid = lo + (hi - lo) / 2
+    let entry = table[mid]
+    let c = sv_cmp_str(key, entry.0)
+    if c == 0 {
+      return Some(entry.1)
+    } else if c < 0 {
+      hi = mid - 1
+    } else {
+      lo = mid + 1
+    }
+  }
+  None
+}
+
+///|
+let cursor_mode_table : ReadOnlyArray[(String, CursorMode)] = [
+  ("auto", Auto),
+  ("col-resize", ColResize),
+  ("crosshair", Crosshair),
+  ("default", Default),
+  ("ew-resize", EwResize),
+  ("grab", Grab),
+  ("grabbing", Grabbing),
+  ("help", Help),
+  ("move", Move),
+  ("nesw-resize", NeswResize),
+  ("none", None_),
+  ("not-allowed", NotAllowed),
+  ("ns-resize", NsResize),
+  ("nwse-resize", NwseResize),
+  ("pointer", Pointer),
+  ("progress", Progress),
+  ("row-resize", RowResize),
+  ("text", Text),
+  ("wait", Wait),
+  ("zoom-in", ZoomIn),
+  ("zoom-out", ZoomOut),
+]
+
+///|
 /// Parse a CSS / Tailwind cursor keyword (`auto`, `default`, `pointer`, `text`,
 /// `not-allowed`, `grab`, `grabbing`, resize axes, `move`, `crosshair`, `wait`,
 /// `progress`, `zoom-in`, `zoom-out`, `none`, `help`).
 pub fn CursorMode::parse(s : StringView) -> CursorMode? {
-  match s.trim() {
-    "auto" => Some(Auto)
-    "default" => Some(Default)
-    "pointer" => Some(Pointer)
-    "text" => Some(Text)
-    "not-allowed" => Some(NotAllowed)
-    "grab" => Some(Grab)
-    "grabbing" => Some(Grabbing)
-    "ew-resize" => Some(EwResize)
-    "ns-resize" => Some(NsResize)
-    "nesw-resize" => Some(NeswResize)
-    "nwse-resize" => Some(NwseResize)
-    "col-resize" => Some(ColResize)
-    "row-resize" => Some(RowResize)
-    "move" => Some(Move)
-    "crosshair" => Some(Crosshair)
-    "wait" => Some(Wait)
-    "progress" => Some(Progress)
-    "zoom-in" => Some(ZoomIn)
-    "zoom-out" => Some(ZoomOut)
-    "none" => Some(None_)
-    "help" => Some(Help)
-    _ => None
-  }
+  bsearch_sv(cursor_mode_table, s.trim())
 }
 
 ///|

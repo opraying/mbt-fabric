@@ -182,127 +182,226 @@ fn tw_grid_flow_to_taffy(
 }
 
 ///|
-fn apply_layout_patch(
-  style : @Taffy.LayoutStyle,
+priv struct LayoutStyleBuf {
+  mut display : @Taffy.LayoutDisplay
+  mut position : @Taffy.Position
+  mut box_sizing : @Taffy.BoxSizing
+  mut flex_direction : @Taffy.FlexDirection
+  mut flex_wrap : @Taffy.FlexWrap
+  writing_direction : @Taffy.WritingDirection
+  mut flex_grow : Double
+  mut flex_shrink : Double
+  mut flex_basis : @Taffy.Dimension
+  mut align_items : @Taffy.AlignItems
+  mut align_self : @Taffy.AlignItems?
+  mut align_content : @Taffy.AlignContent
+  mut justify_content : @Taffy.AlignContent
+  mut width : @Taffy.Dimension
+  mut height : @Taffy.Dimension
+  mut min_width : @Taffy.Dimension
+  mut max_width : @Taffy.Dimension
+  mut min_height : @Taffy.Dimension
+  mut max_height : @Taffy.Dimension
+  mut aspect_ratio : Double?
+  mut padding : @Taffy.Edges
+  mut padding_dim : @Taffy.InsetEdges?
+  mut margin : @Taffy.Edges
+  mut margin_dim : @Taffy.InsetEdges?
+  mut margin_auto : @Taffy.MarginAutos
+  mut row_gap : Double
+  mut row_gap_dim : @Taffy.Dimension?
+  mut column_gap : Double
+  mut column_gap_dim : @Taffy.Dimension?
+  mut inset : @Taffy.InsetEdges
+  mut border : @Taffy.Edges
+  mut grid_template_columns : Array[@Taffy.GridTrackSize]
+  mut grid_template_rows : Array[@Taffy.GridTrackSize]
+  mut grid_auto_flow : @Taffy.GridAutoFlow
+  mut grid_column_start : @Taffy.GridLine
+  mut grid_column_end : @Taffy.GridLine
+  mut grid_row_start : @Taffy.GridLine
+  mut grid_row_end : @Taffy.GridLine
+  mut overflow_x : @Taffy.LayoutOverflow
+  mut overflow_y : @Taffy.LayoutOverflow
+  mut z_index : Int32
+  mut opacity : Double
+  mut has_transform : Bool
+  mut has_filter : Bool
+}
+
+///|
+fn LayoutStyleBuf::new(
+  base : @Taffy.LayoutStyle,
+  default_row : Bool,
+  rtl : Bool,
+) -> LayoutStyleBuf {
+  {
+    display: base.display,
+    position: base.position,
+    box_sizing: base.box_sizing,
+    flex_direction: if default_row {
+      @Taffy.FlexDirection::Row
+    } else {
+      @Taffy.FlexDirection::Column
+    },
+    flex_wrap: base.flex_wrap,
+    writing_direction: if rtl {
+      @Taffy.WritingDirection::Rtl
+    } else {
+      @Taffy.WritingDirection::Ltr
+    },
+    flex_grow: base.flex_grow,
+    flex_shrink: 0.0,
+    flex_basis: base.flex_basis,
+    align_items: @Taffy.AlignItems::Stretch,
+    align_self: base.align_self,
+    align_content: base.align_content,
+    justify_content: base.justify_content,
+    width: base.width,
+    height: base.height,
+    min_width: @Taffy.Dimension::length(0.0),
+    max_width: base.max_width,
+    min_height: @Taffy.Dimension::length(0.0),
+    max_height: base.max_height,
+    aspect_ratio: base.aspect_ratio,
+    padding: base.padding,
+    padding_dim: base.padding_dim,
+    margin: base.margin,
+    margin_dim: base.margin_dim,
+    margin_auto: base.margin_auto,
+    row_gap: base.row_gap,
+    row_gap_dim: base.row_gap_dim,
+    column_gap: base.column_gap,
+    column_gap_dim: base.column_gap_dim,
+    inset: base.inset,
+    border: base.border,
+    grid_template_columns: base.grid_template_columns,
+    grid_template_rows: base.grid_template_rows,
+    grid_auto_flow: base.grid_auto_flow,
+    grid_column_start: base.grid_column_start,
+    grid_column_end: base.grid_column_end,
+    grid_row_start: base.grid_row_start,
+    grid_row_end: base.grid_row_end,
+    overflow_x: base.overflow_x,
+    overflow_y: base.overflow_y,
+    z_index: base.z_index,
+    opacity: base.opacity,
+    has_transform: base.has_transform,
+    has_filter: base.has_filter,
+  }
+}
+
+///|
+fn LayoutStyleBuf::finish(
+  self : LayoutStyleBuf,
+  base : @Taffy.LayoutStyle,
+) -> @Taffy.LayoutStyle {
+  {
+    ..base,
+    display: self.display,
+    position: self.position,
+    box_sizing: self.box_sizing,
+    flex_direction: self.flex_direction,
+    flex_wrap: self.flex_wrap,
+    writing_direction: self.writing_direction,
+    flex_grow: self.flex_grow,
+    flex_shrink: self.flex_shrink,
+    flex_basis: self.flex_basis,
+    align_items: self.align_items,
+    align_self: self.align_self,
+    align_content: self.align_content,
+    justify_content: self.justify_content,
+    width: self.width,
+    height: self.height,
+    min_width: self.min_width,
+    max_width: self.max_width,
+    min_height: self.min_height,
+    max_height: self.max_height,
+    aspect_ratio: self.aspect_ratio,
+    padding: self.padding,
+    padding_dim: self.padding_dim,
+    margin: self.margin,
+    margin_dim: self.margin_dim,
+    margin_auto: self.margin_auto,
+    row_gap: self.row_gap,
+    row_gap_dim: self.row_gap_dim,
+    column_gap: self.column_gap,
+    column_gap_dim: self.column_gap_dim,
+    inset: self.inset,
+    border: self.border,
+    grid_template_columns: self.grid_template_columns,
+    grid_template_rows: self.grid_template_rows,
+    grid_auto_flow: self.grid_auto_flow,
+    grid_column_start: self.grid_column_start,
+    grid_column_end: self.grid_column_end,
+    grid_row_start: self.grid_row_start,
+    grid_row_end: self.grid_row_end,
+    overflow_x: self.overflow_x,
+    overflow_y: self.overflow_y,
+    z_index: self.z_index,
+    opacity: self.opacity,
+    has_transform: self.has_transform,
+    has_filter: self.has_filter,
+  }
+}
+
+///|
+fn LayoutStyleBuf::apply_patch(
+  self : LayoutStyleBuf,
   patch : StylePatch,
   viewport_w : Double,
   viewport_h : Double,
-  fallback~ : @Taffy.LayoutStyle = style,
-) -> @Taffy.LayoutStyle {
-  let mut st = style
-  match patch.width {
-    Override(l) =>
-      st = { ..st, width: css_length_to_taffy_dim(l, viewport_w, viewport_h), }
-    Unset => st = { ..st, width: fallback.width, }
-    Unchanged => ()
+) -> Unit {
+  if patch.width is Override(l) {
+    self.width = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.height {
-    Override(l) =>
-      st = { ..st, height: css_length_to_taffy_dim(l, viewport_w, viewport_h), }
-    Unset => st = { ..st, height: fallback.height, }
-    Unchanged => ()
+  if patch.height is Override(l) {
+    self.height = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.min_width {
-    Override(l) =>
-      st = {
-        ..st,
-        min_width: css_length_to_taffy_dim(l, viewport_w, viewport_h),
-      }
-    Unset => st = { ..st, min_width: fallback.min_width, }
-    Unchanged => ()
+  if patch.min_width is Override(l) {
+    self.min_width = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.max_width {
-    Override(l) =>
-      st = {
-        ..st,
-        max_width: css_length_to_taffy_dim(l, viewport_w, viewport_h),
-      }
-    Unset => st = { ..st, max_width: fallback.max_width, }
-    Unchanged => ()
+  if patch.max_width is Override(l) {
+    self.max_width = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.min_height {
-    Override(l) =>
-      st = {
-        ..st,
-        min_height: css_length_to_taffy_dim(l, viewport_w, viewport_h),
-      }
-    Unset => st = { ..st, min_height: fallback.min_height, }
-    Unchanged => ()
+  if patch.min_height is Override(l) {
+    self.min_height = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.max_height {
-    Override(l) =>
-      st = {
-        ..st,
-        max_height: css_length_to_taffy_dim(l, viewport_w, viewport_h),
-      }
-    Unset => st = { ..st, max_height: fallback.max_height, }
-    Unchanged => ()
+  if patch.max_height is Override(l) {
+    self.max_height = css_length_to_taffy_dim(l, viewport_w, viewport_h)
   }
-  match patch.padding {
-    Override(e) => st = { ..st, padding: e, padding_dim: None, }
-    Unset =>
-      st = {
-        ..st,
-        padding: fallback.padding,
-        padding_dim: fallback.padding_dim,
-      }
-    Unchanged => ()
+  if patch.padding is Override(e) {
+    self.padding = e
+    self.padding_dim = None
   }
-  match patch.margin {
-    Override(e) => st = { ..st, margin: e, margin_dim: None, }
-    Unset =>
-      st = { ..st, margin: fallback.margin, margin_dim: fallback.margin_dim, }
-    Unchanged => ()
+  if patch.margin is Override(e) {
+    self.margin = e
+    self.margin_dim = None
   }
-  match patch.gap_row {
-    Override(v) => st = { ..st, row_gap: v, row_gap_dim: None, }
-    Unset =>
-      st = {
-        ..st,
-        row_gap: fallback.row_gap,
-        row_gap_dim: fallback.row_gap_dim,
-      }
-    Unchanged => ()
+  if patch.gap_row is Override(v) {
+    self.row_gap = v
+    self.row_gap_dim = None
   }
-  match patch.gap_col {
-    Override(v) => st = { ..st, column_gap: v, column_gap_dim: None, }
-    Unset =>
-      st = {
-        ..st,
-        column_gap: fallback.column_gap,
-        column_gap_dim: fallback.column_gap_dim,
-      }
-    Unchanged => ()
+  if patch.gap_col is Override(v) {
+    self.column_gap = v
+    self.column_gap_dim = None
   }
-  match patch.flex_direction {
-    Override(d) => st = { ..st, flex_direction: tw_flex_dir_to_taffy(d), }
-    Unset => st = { ..st, flex_direction: fallback.flex_direction, }
-    Unchanged => ()
+  if patch.flex_direction is Override(d) {
+    self.flex_direction = tw_flex_dir_to_taffy(d)
   }
-  match patch.flex_grow {
-    Override(g) => st = { ..st, flex_grow: g, }
-    Unset => st = { ..st, flex_grow: fallback.flex_grow, }
-    Unchanged => ()
+  if patch.flex_grow is Override(g) {
+    self.flex_grow = g
   }
-  match patch.flex_shrink {
-    Override(s) => st = { ..st, flex_shrink: s, }
-    Unset => st = { ..st, flex_shrink: fallback.flex_shrink, }
-    Unchanged => ()
+  if patch.flex_shrink is Override(s) {
+    self.flex_shrink = s
   }
-  match patch.align_items {
-    Override(a) => st = { ..st, align_items: tw_align_items_to_taffy(a), }
-    Unset => st = { ..st, align_items: fallback.align_items, }
-    Unchanged => ()
+  if patch.align_items is Override(a) {
+    self.align_items = tw_align_items_to_taffy(a)
   }
-  match patch.justify_content {
-    Override(j) => st = { ..st, justify_content: tw_justify_to_taffy(j), }
-    Unset => st = { ..st, justify_content: fallback.justify_content, }
-    Unchanged => ()
+  if patch.justify_content is Override(j) {
+    self.justify_content = tw_justify_to_taffy(j)
   }
-  match patch.flex_wrap {
-    Override(w) => st = { ..st, flex_wrap: tw_flex_wrap_to_taffy(w), }
-    Unset => st = { ..st, flex_wrap: fallback.flex_wrap, }
-    Unchanged => ()
+  if patch.flex_wrap is Override(w) {
+    self.flex_wrap = tw_flex_wrap_to_taffy(w)
   }
-  st
 }

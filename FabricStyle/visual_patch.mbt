@@ -215,18 +215,140 @@ pub fn resolve_system_chrome(
 }
 
 ///|
-fn apply_visual_patch(
-  view : ViewVisuals,
-  text : TextVisuals,
+priv struct ViewVisualsBuf {
+  mut background : @TailwindTokens.RgbaColor
+  mut border_sides : @TailwindTokens.BorderSides?
+  mut corner_radii : @TailwindTokens.CornerRadiiSpec?
+  mut outline : @TailwindTokens.OutlineSpec?
+  mut shadows : Array[@TailwindTokens.BoxShadowSpec]
+  mut gradient : @TailwindTokens.GradientSpec?
+  mut filter : @TailwindTokens.FilterSpec?
+  mut backdrop_filter : @TailwindTokens.FilterSpec?
+  mut opacity : Double
+  mut transform : Transform2D
+  mut clips : Bool
+  mut hidden : Bool
+  mut cursor : CursorMode?
+  mut pointer_events : PointerEventsMode?
+  mut user_select : UserSelectMode
+  mut scroll : ScrollStyleSpec
+  mut touch_action : TouchActionSpec
+  mut tab_index : Int32?
+}
+
+///|
+fn ViewVisualsBuf::default() -> ViewVisualsBuf {
+  {
+    background: @TailwindTokens.RgbaColor::transparent(),
+    border_sides: None,
+    corner_radii: None,
+    outline: None,
+    shadows: [],
+    gradient: None,
+    filter: None,
+    backdrop_filter: None,
+    opacity: 1.0,
+    transform: Transform2D::identity(),
+    clips: false,
+    hidden: false,
+    cursor: None,
+    pointer_events: None,
+    user_select: Default,
+    scroll: ScrollStyleSpec::default(),
+    touch_action: TouchActionSpec::default(),
+    tab_index: None,
+  }
+}
+
+///|
+fn ViewVisualsBuf::to_view(self : ViewVisualsBuf) -> ViewVisuals {
+  {
+    background: self.background,
+    border_sides: self.border_sides,
+    corner_radii: self.corner_radii,
+    outline: self.outline,
+    shadows: self.shadows,
+    gradient: self.gradient,
+    filter: self.filter,
+    backdrop_filter: self.backdrop_filter,
+    opacity: self.opacity,
+    transform: self.transform,
+    clips: self.clips,
+    hidden: self.hidden,
+    cursor: self.cursor,
+    pointer_events: self.pointer_events,
+    user_select: self.user_select,
+    scroll: self.scroll,
+    touch_action: self.touch_action,
+    tab_index: self.tab_index,
+  }
+}
+
+///|
+priv struct TextVisualsBuf {
+  mut color : @TailwindTokens.RgbaColor
+  mut color_explicit : Bool
+  mut font_size : Double
+  mut font_weight : Int32
+  mut font_family : String?
+  mut italic : Bool
+  mut line_height : Double
+  mut letter_spacing : Double
+  mut text_align : Int32
+  mut max_lines : Int32
+  mut text_decoration : Int32
+  placeholder_color : @TailwindTokens.RgbaColor?
+}
+
+///|
+fn TextVisualsBuf::from_inherited(
+  inherited : InheritedContext,
+) -> TextVisualsBuf {
+  {
+    color: inherited.text_color,
+    color_explicit: false,
+    font_size: inherited.font_size,
+    font_weight: inherited.font_weight,
+    font_family: inherited.font_family,
+    italic: inherited.italic,
+    line_height: inherited.line_height,
+    letter_spacing: inherited.letter_spacing,
+    text_align: inherited.text_align,
+    max_lines: 0,
+    text_decoration: 0,
+    placeholder_color: None,
+  }
+}
+
+///|
+fn TextVisualsBuf::to_text(self : TextVisualsBuf) -> TextVisuals {
+  {
+    color: self.color,
+    color_explicit: self.color_explicit,
+    font_size: self.font_size,
+    font_weight: self.font_weight,
+    font_family: self.font_family,
+    italic: self.italic,
+    line_height: self.line_height,
+    letter_spacing: self.letter_spacing,
+    text_align: self.text_align,
+    max_lines: self.max_lines,
+    text_decoration: self.text_decoration,
+    placeholder_color: self.placeholder_color,
+  }
+}
+
+///|
+fn apply_visual_patch_into(
+  v : ViewVisualsBuf,
+  t : TextVisualsBuf,
   patch : StylePatch,
-  fallback_view~ : ViewVisuals = view,
-  fallback_text~ : TextVisuals = text,
-) -> (ViewVisuals, TextVisuals) {
-  let mut v = view
-  let mut t = text
+  fallback_view : ViewVisuals?,
+  fallback_text : TextVisuals?,
+) -> Unit {
   match patch.background {
-    Override(c) => v = { ..v, background: c, }
-    Unset => v = { ..v, background: fallback_view.background, }
+    Override(c) => v.background = c
+    Unset => if fallback_view is Some(fb) { v.background = fb.background }
     Unchanged => ()
   }
   match patch.border_width {
@@ -239,121 +361,123 @@ fn apply_visual_patch(
             None => 0x000000FFU
           }
       }
-      v = {
-        ..v,
-        border_sides: if w > 0.0 {
-          Some(@TailwindTokens.BorderSides::uniform(w, col))
-        } else {
-          None
-        },
+      v.border_sides = if w > 0.0 {
+        Some(@TailwindTokens.BorderSides::uniform(w, col))
+      } else {
+        None
       }
     }
-    Unset => v = { ..v, border_sides: fallback_view.border_sides, }
+    Unset => if fallback_view is Some(fb) { v.border_sides = fb.border_sides }
     Unchanged =>
       match patch.border_color {
         Override(c) =>
-          match v.border_sides {
-            Some(bs) => {
-              let next = bs.copy()
-              next.top_color = c.to_u32()
-              next.right_color = c.to_u32()
-              next.bottom_color = c.to_u32()
-              next.left_color = c.to_u32()
-              v = { ..v, border_sides: Some(next), }
-            }
-            None => ()
+          if v.border_sides is Some(bs) {
+            let next = bs.copy()
+            let u = c.to_u32()
+            next.top_color = u
+            next.right_color = u
+            next.bottom_color = u
+            next.left_color = u
+            v.border_sides = Some(next)
           }
-        Unset => v = { ..v, border_sides: fallback_view.border_sides, }
+        Unset =>
+          if fallback_view is Some(fb) {
+            v.border_sides = fb.border_sides
+          }
         Unchanged => ()
       }
   }
   match patch.corner_radius {
     Override(r) =>
-      v = {
-        ..v,
-        corner_radii: if r > 0.0 {
-          Some(@TailwindTokens.CornerRadiiSpec::all(r))
-        } else {
-          None
-        },
+      v.corner_radii = if r > 0.0 {
+        Some(@TailwindTokens.CornerRadiiSpec::all(r))
+      } else {
+        None
       }
-    Unset => v = { ..v, corner_radii: fallback_view.corner_radii, }
+    Unset => if fallback_view is Some(fb) { v.corner_radii = fb.corner_radii }
     Unchanged => ()
   }
   match patch.opacity {
-    Override(op) => v = { ..v, opacity: op, }
-    Unset => v = { ..v, opacity: fallback_view.opacity, }
+    Override(op) => v.opacity = op
+    Unset => if fallback_view is Some(fb) { v.opacity = fb.opacity }
     Unchanged => ()
   }
   match patch.transform {
-    Override(tr) => v = { ..v, transform: tr, }
-    Unset => v = { ..v, transform: fallback_view.transform, }
+    Override(tr) => v.transform = tr
+    Unset => if fallback_view is Some(fb) { v.transform = fb.transform }
     Unchanged => ()
   }
   match patch.cursor {
-    Override(c) => v = { ..v, cursor: Some(c), }
-    Unset => v = { ..v, cursor: fallback_view.cursor, }
+    Override(c) => v.cursor = Some(c)
+    Unset => if fallback_view is Some(fb) { v.cursor = fb.cursor }
     Unchanged => ()
   }
   match patch.pointer_events {
-    Override(pe) => v = { ..v, pointer_events: Some(pe), }
-    Unset => v = { ..v, pointer_events: fallback_view.pointer_events, }
+    Override(pe) => v.pointer_events = Some(pe)
+    Unset =>
+      if fallback_view is Some(fb) {
+        v.pointer_events = fb.pointer_events
+      }
     Unchanged => ()
   }
   match patch.user_select {
-    Override(us) => v = { ..v, user_select: us, }
-    Unset => v = { ..v, user_select: fallback_view.user_select, }
+    Override(us) => v.user_select = us
+    Unset => if fallback_view is Some(fb) { v.user_select = fb.user_select }
     Unchanged => ()
   }
   match patch.scroll {
-    Override(sc) => v = { ..v, scroll: sc, }
-    Unset => v = { ..v, scroll: fallback_view.scroll, }
+    Override(sc) => v.scroll = sc
+    Unset => if fallback_view is Some(fb) { v.scroll = fb.scroll }
     Unchanged => ()
   }
   match patch.touch_action {
-    Override(ta) => v = { ..v, touch_action: ta, }
-    Unset => v = { ..v, touch_action: fallback_view.touch_action, }
+    Override(ta) => v.touch_action = ta
+    Unset => if fallback_view is Some(fb) { v.touch_action = fb.touch_action }
     Unchanged => ()
   }
   match patch.tab_index {
-    Override(ti) => v = { ..v, tab_index: Some(ti), }
-    Unset => v = { ..v, tab_index: fallback_view.tab_index, }
+    Override(ti) => v.tab_index = Some(ti)
+    Unset => if fallback_view is Some(fb) { v.tab_index = fb.tab_index }
     Unchanged => ()
   }
   match patch.text_color {
-    Override(c) => t = { ..t, color: c, color_explicit: true, }
+    Override(c) => {
+      t.color = c
+      t.color_explicit = true
+    }
     Unset =>
-      t = {
-        ..t,
-        color: fallback_text.color,
-        color_explicit: fallback_text.color_explicit,
+      if fallback_text is Some(fb) {
+        t.color = fb.color
+        t.color_explicit = fb.color_explicit
       }
     Unchanged => ()
   }
   match patch.font_size {
-    Override(fs) => t = { ..t, font_size: fs, }
-    Unset => t = { ..t, font_size: fallback_text.font_size, }
+    Override(fs) => t.font_size = fs
+    Unset => if fallback_text is Some(fb) { t.font_size = fb.font_size }
     Unchanged => ()
   }
   match patch.font_weight {
-    Override(fw) => t = { ..t, font_weight: fw, }
-    Unset => t = { ..t, font_weight: fallback_text.font_weight, }
+    Override(fw) => t.font_weight = fw
+    Unset => if fallback_text is Some(fb) { t.font_weight = fb.font_weight }
     Unchanged => ()
   }
   match patch.font_family {
-    Override(ff) => t = { ..t, font_family: Some(ff), }
-    Unset => t = { ..t, font_family: fallback_text.font_family, }
+    Override(ff) => t.font_family = Some(ff)
+    Unset => if fallback_text is Some(fb) { t.font_family = fb.font_family }
     Unchanged => ()
   }
   match patch.italic {
-    Override(it) => t = { ..t, italic: it, }
-    Unset => t = { ..t, italic: fallback_text.italic, }
+    Override(it) => t.italic = it
+    Unset => if fallback_text is Some(fb) { t.italic = fb.italic }
     Unchanged => ()
   }
   match patch.text_decoration {
-    Override(td) => t = { ..t, text_decoration: td, }
-    Unset => t = { ..t, text_decoration: fallback_text.text_decoration, }
+    Override(td) => t.text_decoration = td
+    Unset =>
+      if fallback_text is Some(fb) {
+        t.text_decoration = fb.text_decoration
+      }
     Unchanged => ()
   }
-  (v, t)
 }

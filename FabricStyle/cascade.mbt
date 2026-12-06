@@ -122,10 +122,15 @@ pub fn StyleEngine::resolve(
         self.cache_misses += 1L
         let rs = @Tailwind.ResolvedStyle::default()
         let cp = @Tailwind.ClassProps::default()
-        user_entry.normal_compiled.apply_with_props(tw_ctx, self.design, rs, cp)
+        user_entry.normal_compiled.apply_with_props_typed(
+          tw_ctx,
+          self.design,
+          rs,
+          cp,
+        )
         if !inherited.window_active {
           match user_entry.inactive_compiled {
-            Some(ic) => ic.apply_with_props(tw_ctx, self.design, rs, cp)
+            Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
             None => ()
           }
         }
@@ -148,20 +153,25 @@ pub fn StyleEngine::resolve(
     let cp = @Tailwind.ClassProps::default()
     match base_entry {
       Some(be) => {
-        be.normal_compiled.apply_with_props(tw_ctx, self.design, rs, cp)
+        be.normal_compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
         if !inherited.window_active {
           match be.inactive_compiled {
-            Some(ic) => ic.apply_with_props(tw_ctx, self.design, rs, cp)
+            Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
             None => ()
           }
         }
       }
       None => ()
     }
-    user_entry.normal_compiled.apply_with_props(tw_ctx, self.design, rs, cp)
+    user_entry.normal_compiled.apply_with_props_typed(
+      tw_ctx,
+      self.design,
+      rs,
+      cp,
+    )
     if !inherited.window_active {
       match user_entry.inactive_compiled {
-        Some(ic) => ic.apply_with_props(tw_ctx, self.design, rs, cp)
+        Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
         None => ()
       }
     }
@@ -174,221 +184,203 @@ pub fn StyleEngine::resolve(
     )
     (rs, cp, inter)
   }
-  // Build ViewVisuals and TextVisuals starting from InheritedContext -> base_patch -> Tailwind -> state_patches -> inline_patch.
-  let mut view = ViewVisuals::default()
-  let mut text : TextVisuals = {
-    color: inherited.text_color,
-    color_explicit: false,
-    font_size: inherited.font_size,
-    font_weight: inherited.font_weight,
-    font_family: inherited.font_family,
-    italic: inherited.italic,
-    line_height: inherited.line_height,
-    letter_spacing: inherited.letter_spacing,
-    text_align: inherited.text_align,
-    max_lines: 0,
-    text_decoration: 0,
-    placeholder_color: None,
-  }
-  // 1. Lowest-priority base_patch (masked by any inline_patch `Unset`).
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
-  match effective_base_patch {
-    Some(bp) => {
-      let (nv, nt) = apply_visual_patch(view, text, bp)
-      view = nv
-      text = nt
-    }
-    None => ()
+  finalize_resolved_style(
+    self.design.tokens.corner_curve,
+    resolved,
+    class_props,
+    interactivity,
+    user_entry,
+    base_entry,
+    effective_base_patch,
+    base_patch,
+    inline_patch,
+    state_patches,
+    inherited,
+    effective_states,
+    disabled,
+    default_chrome,
+    chrome_override,
+    default_row,
+    parent_space_x,
+    parent_space_y,
+    deps,
+  )
+}
+
+///|
+#inline(never)
+fn finalize_resolved_style(
+  corner_curve : @TailwindTokens.CornerCurve,
+  resolved : @Tailwind.ResolvedStyle,
+  class_props : @Tailwind.ClassProps,
+  interactivity : InteractivityResolved,
+  user_entry : ParsedClassEntry,
+  base_entry : ParsedClassEntry?,
+  effective_base_patch : StylePatch?,
+  base_patch : StylePatch?,
+  inline_patch : StylePatch?,
+  state_patches : ArrayView[(UInt32, StylePatch)],
+  inherited : InheritedContext,
+  effective_states : UInt32,
+  disabled : Bool,
+  default_chrome : ChromeMode,
+  chrome_override : ChromeMode?,
+  default_row : Bool,
+  parent_space_x : Double?,
+  parent_space_y : Double?,
+  deps : UInt32,
+) -> ResolvedNodeStyle {
+  // Build ViewVisuals and TextVisuals starting from InheritedContext -> base_patch -> Tailwind -> state_patches -> inline_patch.
+  let view = ViewVisualsBuf::default()
+  let text = TextVisualsBuf::from_inherited(inherited)
+  // 1. Lowest-priority base_patch (masked by any inline_patch `Unset`).
+  if effective_base_patch is Some(bp) {
+    apply_visual_patch_into(view, text, bp, None, None)
   }
   // 2. Tailwind resolved visuals.
-  let has_bg_from_tw = resolved.background_color.a() > 0
-  if has_bg_from_tw {
-    view = { ..view, background: resolved.background_color, }
+  if resolved.background_color.a() > 0 {
+    view.background = resolved.background_color
   }
   match resolved.border_sides {
-    Some(bs) => view = { ..view, border_sides: Some(bs), }
+    Some(bs) => view.border_sides = Some(bs)
     None =>
       if resolved.border_width > 0.0 {
-        view = {
-          ..view,
-          border_sides: Some(
-            @TailwindTokens.BorderSides::uniform(
-              resolved.border_width,
-              resolved.border_color.to_u32(),
-            ),
+        view.border_sides = Some(
+          @TailwindTokens.BorderSides::uniform(
+            resolved.border_width,
+            resolved.border_color.to_u32(),
           ),
-        }
+        )
       }
   }
   match resolved.corner_radii {
-    Some(cr) => view = { ..view, corner_radii: Some(cr), }
+    Some(cr) => view.corner_radii = Some(cr)
     None =>
       if resolved.border_radius > 0.0 {
-        view = {
-          ..view,
-          corner_radii: Some(
-            @TailwindTokens.CornerRadiiSpec::all(
-              resolved.border_radius,
-              curve=self.design.tokens.corner_curve,
-            ),
+        view.corner_radii = Some(
+          @TailwindTokens.CornerRadiiSpec::all(
+            resolved.border_radius,
+            curve=corner_curve,
           ),
-        }
+        )
       }
   }
   match resolved.outline {
-    Some(o) => view = { ..view, outline: Some(o), }
+    Some(o) => view.outline = Some(o)
     None =>
       if resolved.outline_width > 0.0 {
-        view = {
-          ..view,
-          outline: Some({
-            width: resolved.outline_width,
-            offset: resolved.outline_offset,
-            color: resolved.outline_color.to_u32(),
-            style: @TailwindTokens.BorderLineStyle::Solid,
-          }),
-        }
+        view.outline = Some({
+          width: resolved.outline_width,
+          offset: resolved.outline_offset,
+          color: resolved.outline_color.to_u32(),
+          style: @TailwindTokens.BorderLineStyle::Solid,
+        })
       }
   }
   if !resolved.box_shadows.is_empty() {
-    view = { ..view, shadows: resolved.box_shadows, }
+    view.shadows = resolved.box_shadows
   }
-  match resolved.gradient {
-    Some(g) => view = { ..view, gradient: Some(g), }
-    None => ()
+  if resolved.gradient is Some(g) {
+    view.gradient = Some(g)
   }
-  match resolved.filter {
-    Some(f) => view = { ..view, filter: Some(f), }
-    None => ()
+  if resolved.filter is Some(f) {
+    view.filter = Some(f)
   }
   match resolved.backdrop_filter {
-    Some(f) => view = { ..view, backdrop_filter: Some(f), }
+    Some(f) => view.backdrop_filter = Some(f)
     None =>
-      match resolved.backdrop_blur {
-        Some(blur) => {
-          let f = @TailwindTokens.FilterSpec::default()
-          f.blur_px = Some(blur)
-          view = { ..view, backdrop_filter: Some(f), }
-        }
-        None => ()
+      if resolved.backdrop_blur is Some(blur) {
+        let f = @TailwindTokens.FilterSpec::default()
+        f.blur_px = Some(blur)
+        view.backdrop_filter = Some(f)
       }
   }
   if resolved.opacity != 1.0 {
-    view = { ..view, opacity: resolved.opacity, }
+    view.opacity = resolved.opacity
   }
   if !resolved.transforms.is_empty() {
-    view = { ..view, transform: extract_transform_2d(resolved.transforms), }
+    view.transform = extract_transform_2d(resolved.transforms)
   }
   if resolved.overflow_hidden ||
     resolved.overflow_x == Some(@TailwindTokens.OverflowMode::Hidden) ||
     resolved.overflow_x == Some(@TailwindTokens.OverflowMode::Clip) ||
     resolved.overflow_y == Some(@TailwindTokens.OverflowMode::Hidden) ||
     resolved.overflow_y == Some(@TailwindTokens.OverflowMode::Clip) {
-    view = { ..view, clips: true, }
+    view.clips = true
   }
   if resolved.hidden {
-    view = { ..view, hidden: true, }
+    view.hidden = true
   }
-  view = apply_interactivity_to_view(view, interactivity)
+  apply_interactivity_into_view(view, interactivity)
   // Typography from Tailwind.
-  match resolved.text_color {
-    Some(tc) => text = { ..text, color: tc, color_explicit: true, }
-    None => ()
+  if resolved.text_color is Some(tc) {
+    text.color = tc
+    text.color_explicit = true
   }
-  match resolved.font_size {
-    Some(fs) => text = { ..text, font_size: fs, }
-    None => ()
+  if resolved.font_size is Some(fs) {
+    text.font_size = fs
   }
-  match resolved.font_weight {
-    Some(fw) => text = { ..text, font_weight: fw, }
-    None => ()
+  if resolved.font_weight is Some(fw) {
+    text.font_weight = fw
   }
-  match resolved.font_family {
-    Some(ff) => text = { ..text, font_family: Some(ff), }
-    None => ()
+  if resolved.font_family is Some(ff) {
+    text.font_family = Some(ff)
   }
-  match resolved.italic {
-    Some(it) => text = { ..text, italic: it, }
-    None => ()
+  if resolved.italic is Some(it) {
+    text.italic = it
   }
-  match
-    resolved.resolved_line_height_points(fallback_font_size=text.font_size) {
-    Some(lh) => text = { ..text, line_height: lh, }
-    None => ()
+  if resolved.resolved_line_height_points(fallback_font_size=text.font_size)
+    is Some(lh) {
+    text.line_height = lh
   }
-  match resolved.letter_spacing {
-    Some(ls) => text = { ..text, letter_spacing: ls, }
-    None => ()
+  if resolved.letter_spacing is Some(ls) {
+    text.letter_spacing = ls
   }
-  match resolved.text_align {
-    Some(ta) => text = { ..text, text_align: tw_text_align_code(ta), }
-    None => ()
+  if resolved.text_align is Some(ta) {
+    text.text_align = tw_text_align_code(ta)
   }
   match resolved.number_of_lines {
-    Some(ml) => text = { ..text, max_lines: ml, }
-    None => if resolved.truncate { text = { ..text, max_lines: 1, } }
+    Some(ml) => text.max_lines = ml
+    None => if resolved.truncate { text.max_lines = 1 }
   }
-  match resolved.text_decoration {
-    Some(td) => text = { ..text, text_decoration: tw_text_decoration_code(td), }
-    None => ()
+  if resolved.text_decoration is Some(td) {
+    text.text_decoration = tw_text_decoration_code(td)
   }
   // 3. Typed state patches (`hover`, `active`, `focus`, `disabled`, `window_inactive`).
-  let pre_state_view = view
-  let pre_state_text = text
+  let need_pre_state = !state_patches.is_empty() || inline_patch is Some(_)
+  let pre_state_view = if need_pre_state { Some(view.to_view()) } else { None }
+  let pre_state_text = if need_pre_state { Some(text.to_text()) } else { None }
   let full_states = effective_states |
     (if inherited.window_active { 0U } else { STATE_WINDOW_INACTIVE })
   for sp in state_patches {
     if (full_states & sp.0) == sp.0 {
-      let (nv, nt) = apply_visual_patch(
-        view,
-        text,
-        sp.1,
-        fallback_view=pre_state_view,
-        fallback_text=pre_state_text,
-      )
-      view = nv
-      text = nt
+      apply_visual_patch_into(view, text, sp.1, pre_state_view, pre_state_text)
     }
   }
   // 4. Highest-priority inline overrides.
   let mut explicit_tint : @TailwindTokens.RgbaColor? = None
   let mut explicit_control_size : ControlSize? = None
-  match effective_base_patch {
-    Some(bp) => {
-      match bp.tint_color {
-        Override(c) => explicit_tint = Some(c)
-        _ => ()
-      }
-      match bp.control_size {
-        Override(cs) => explicit_control_size = Some(cs)
-        _ => ()
-      }
+  if effective_base_patch is Some(bp) {
+    if bp.tint_color is Override(c) {
+      explicit_tint = Some(c)
     }
-    None => ()
+    if bp.control_size is Override(cs) {
+      explicit_control_size = Some(cs)
+    }
   }
-  match inline_patch {
-    Some(ip) => {
-      let (nv, nt) = apply_visual_patch(
-        view,
-        text,
-        ip,
-        fallback_view=pre_state_view,
-        fallback_text=pre_state_text,
-      )
-      view = nv
-      text = nt
-      match ip.tint_color {
-        Override(c) => explicit_tint = Some(c)
-        Unset => explicit_tint = None
-        Unchanged => ()
-      }
-      match ip.control_size {
-        Override(cs) => explicit_control_size = Some(cs)
-        Unset => explicit_control_size = None
-        Unchanged => ()
-      }
+  if inline_patch is Some(ip) {
+    apply_visual_patch_into(view, text, ip, pre_state_view, pre_state_text)
+    match ip.tint_color {
+      Override(c) => explicit_tint = Some(c)
+      Unset => explicit_tint = None
+      Unchanged => ()
     }
-    None => ()
+    match ip.control_size {
+      Override(cs) => explicit_control_size = Some(cs)
+      Unset => explicit_control_size = None
+      Unchanged => ()
+    }
   }
   // 5. Dual-mode ChromeMode resolution (`Styled` vs `System`).
   let appearance_hint = if user_entry.appearance_hint != 0 {
@@ -430,8 +422,9 @@ pub fn StyleEngine::resolve(
         _ => None
       }
   }
-  let (final_view, system_opt, uses_intrinsic_measure) = match chrome_mode {
-    Styled => (view, None, false)
+  let final_text = text.to_text()
+  let (system_opt, uses_intrinsic_measure) = match chrome_mode {
+    Styled => (None, false)
     System(spec) => {
       let sys = resolve_system_chrome(
         spec,
@@ -442,28 +435,24 @@ pub fn StyleEngine::resolve(
           None
         },
         resolved.accent_color,
-        text,
+        final_text,
         disabled,
         inherited.window_active,
         explicit_tint?,
         explicit_control_size?,
       )
       // Suppress conflicting outer box decorations for OS system controls (except GlassSurface).
-      let cleaned_view = match spec.kind {
-        GlassSurface => view
-        _ =>
-          {
-            ..view,
-            background: @TailwindTokens.RgbaColor::transparent(),
-            border_sides: None,
-            shadows: [],
-            gradient: None,
-            outline: None,
-          }
+      if !(spec.kind is GlassSurface) {
+        view.background = @TailwindTokens.RgbaColor::transparent()
+        view.border_sides = None
+        view.shadows = []
+        view.gradient = None
+        view.outline = None
       }
-      (cleaned_view, Some(sys), true)
+      (Some(sys), true)
     }
   }
+  let final_view = view.to_view()
   // Compute child InheritedContext (propagating typography + `--*` CSS custom props).
   let mut has_css_vars = false
   resolved.custom_props.each(fn(k, _v) {
@@ -485,14 +474,14 @@ pub fn StyleEngine::resolve(
   }
   let child_inherited : InheritedContext = {
     ..inherited,
-    text_color: text.color,
-    font_size: text.font_size,
-    font_weight: text.font_weight,
-    font_family: text.font_family,
-    italic: text.italic,
-    line_height: text.line_height,
-    letter_spacing: text.letter_spacing,
-    text_align: text.text_align,
+    text_color: final_text.color,
+    font_size: final_text.font_size,
+    font_weight: final_text.font_weight,
+    font_family: final_text.font_family,
+    italic: final_text.italic,
+    line_height: final_text.line_height,
+    letter_spacing: final_text.letter_spacing,
+    text_align: final_text.text_align,
     custom_props: next_custom_props,
   }
   let layout = to_taffy_style(
@@ -509,7 +498,7 @@ pub fn StyleEngine::resolve(
   let visuals : NodeVisuals = {
     chrome_mode,
     view: final_view,
-    text,
+    text: final_text,
     system: system_opt,
     transition: resolved.transition,
     transition_property: resolved.transition_property,

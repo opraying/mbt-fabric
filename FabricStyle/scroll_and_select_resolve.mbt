@@ -35,100 +35,192 @@ fn parse_css_px_value(raw : StringView) -> Double? {
 }
 
 ///|
-fn apply_snap_type_css(
-  cur : ScrollStyleSpec,
-  raw : StringView,
-) -> ScrollStyleSpec {
-  let s = raw.trim()
-  if s == "none" {
-    return { ..cur, snap_axis: None_, }
-  }
-  if s.contains("var(--tw-scroll-snap-strictness") {
-    if s.has_prefix("x ") {
-      return { ..cur, snap_axis: X, }
-    } else if s.has_prefix("y ") {
-      return { ..cur, snap_axis: Y, }
-    } else if s.has_prefix("both ") {
-      return { ..cur, snap_axis: Both, }
-    }
-  }
-  match s {
-    "x" | "x proximity" => { ..cur, snap_axis: X, snap_strictness: Proximity, }
-    "x mandatory" => { ..cur, snap_axis: X, snap_strictness: Mandatory, }
-    "y" | "y proximity" => { ..cur, snap_axis: Y, snap_strictness: Proximity, }
-    "y mandatory" => { ..cur, snap_axis: Y, snap_strictness: Mandatory, }
-    "both" | "both proximity" =>
-      { ..cur, snap_axis: Both, snap_strictness: Proximity, }
-    "both mandatory" => { ..cur, snap_axis: Both, snap_strictness: Mandatory, }
-    _ => cur
+priv struct ScrollStyleBuf {
+  mut behavior : ScrollBehaviorMode
+  mut snap_axis : ScrollSnapAxis
+  mut snap_strictness : ScrollSnapStrictness
+  mut snap_align : ScrollSnapAlign
+  mut snap_stop : ScrollSnapStop
+  mut overscroll : OverscrollMode
+  mut overscroll_x : OverscrollMode
+  mut overscroll_y : OverscrollMode
+  mut pad_top : Double?
+  mut pad_right : Double?
+  mut pad_bottom : Double?
+  mut pad_left : Double?
+  mut margin_top : Double?
+  mut margin_right : Double?
+  mut margin_bottom : Double?
+  mut margin_left : Double?
+}
+
+///|
+fn ScrollStyleBuf::default() -> ScrollStyleBuf {
+  {
+    behavior: Default,
+    snap_axis: Default,
+    snap_strictness: Proximity,
+    snap_align: Default,
+    snap_stop: Default,
+    overscroll: Default,
+    overscroll_x: Default,
+    overscroll_y: Default,
+    pad_top: None,
+    pad_right: None,
+    pad_bottom: None,
+    pad_left: None,
+    margin_top: None,
+    margin_right: None,
+    margin_bottom: None,
+    margin_left: None,
   }
 }
 
 ///|
-fn apply_scroll_edge_prop(
-  cur : ScrollStyleSpec,
+fn ScrollStyleBuf::to_spec(self : ScrollStyleBuf) -> ScrollStyleSpec {
+  let strictness = if self.snap_axis == Default || self.snap_axis == None_ {
+    ScrollSnapStrictness::Proximity
+  } else {
+    self.snap_strictness
+  }
+  {
+    behavior: self.behavior,
+    snap_axis: self.snap_axis,
+    snap_strictness: strictness,
+    snap_align: self.snap_align,
+    snap_stop: self.snap_stop,
+    overscroll: self.overscroll,
+    overscroll_x: self.overscroll_x,
+    overscroll_y: self.overscroll_y,
+    pad_top: self.pad_top,
+    pad_right: self.pad_right,
+    pad_bottom: self.pad_bottom,
+    pad_left: self.pad_left,
+    margin_top: self.margin_top,
+    margin_right: self.margin_right,
+    margin_bottom: self.margin_bottom,
+    margin_left: self.margin_left,
+  }
+}
+
+///|
+fn apply_snap_type_css_into(cur : ScrollStyleBuf, raw : StringView) -> Unit {
+  let s = raw.trim()
+  if sv_eq(s, "none") {
+    cur.snap_axis = None_
+    return
+  }
+  if s.contains("var(--tw-scroll-snap-strictness") {
+    if s.has_prefix("x ") {
+      cur.snap_axis = X
+      return
+    } else if s.has_prefix("y ") {
+      cur.snap_axis = Y
+      return
+    } else if s.has_prefix("both ") {
+      cur.snap_axis = Both
+      return
+    }
+  }
+  match s.to_owned() {
+    "x" | "x proximity" => {
+      cur.snap_axis = X
+      cur.snap_strictness = Proximity
+    }
+    "x mandatory" => {
+      cur.snap_axis = X
+      cur.snap_strictness = Mandatory
+    }
+    "y" | "y proximity" => {
+      cur.snap_axis = Y
+      cur.snap_strictness = Proximity
+    }
+    "y mandatory" => {
+      cur.snap_axis = Y
+      cur.snap_strictness = Mandatory
+    }
+    "both" | "both proximity" => {
+      cur.snap_axis = Both
+      cur.snap_strictness = Proximity
+    }
+    "both mandatory" => {
+      cur.snap_axis = Both
+      cur.snap_strictness = Mandatory
+    }
+    _ => ()
+  }
+}
+
+///|
+fn apply_scroll_edge_prop_into(
+  cur : ScrollStyleBuf,
   prop : String,
   px : Double,
   rtl : Bool,
-) -> ScrollStyleSpec {
+) -> Unit {
+  let v = Some(px)
   match prop {
-    "scroll-padding" =>
-      {
-        ..cur,
-        pad_top: Some(px),
-        pad_right: Some(px),
-        pad_bottom: Some(px),
-        pad_left: Some(px),
-      }
-    "scroll-padding-inline" =>
-      { ..cur, pad_left: Some(px), pad_right: Some(px), }
-    "scroll-padding-block" =>
-      { ..cur, pad_top: Some(px), pad_bottom: Some(px), }
-    "scroll-padding-top" => { ..cur, pad_top: Some(px), }
-    "scroll-padding-right" => { ..cur, pad_right: Some(px), }
-    "scroll-padding-bottom" => { ..cur, pad_bottom: Some(px), }
-    "scroll-padding-left" => { ..cur, pad_left: Some(px), }
+    "scroll-padding" => {
+      cur.pad_top = v
+      cur.pad_right = v
+      cur.pad_bottom = v
+      cur.pad_left = v
+    }
+    "scroll-padding-inline" => {
+      cur.pad_left = v
+      cur.pad_right = v
+    }
+    "scroll-padding-block" => {
+      cur.pad_top = v
+      cur.pad_bottom = v
+    }
+    "scroll-padding-top" => cur.pad_top = v
+    "scroll-padding-right" => cur.pad_right = v
+    "scroll-padding-bottom" => cur.pad_bottom = v
+    "scroll-padding-left" => cur.pad_left = v
     "scroll-padding-inline-start" =>
       if rtl {
-        { ..cur, pad_right: Some(px), }
+        cur.pad_right = v
       } else {
-        { ..cur, pad_left: Some(px), }
+        cur.pad_left = v
       }
     "scroll-padding-inline-end" =>
       if rtl {
-        { ..cur, pad_left: Some(px), }
+        cur.pad_left = v
       } else {
-        { ..cur, pad_right: Some(px), }
+        cur.pad_right = v
       }
-    "scroll-margin" =>
-      {
-        ..cur,
-        margin_top: Some(px),
-        margin_right: Some(px),
-        margin_bottom: Some(px),
-        margin_left: Some(px),
-      }
-    "scroll-margin-inline" =>
-      { ..cur, margin_left: Some(px), margin_right: Some(px), }
-    "scroll-margin-block" =>
-      { ..cur, margin_top: Some(px), margin_bottom: Some(px), }
-    "scroll-margin-top" => { ..cur, margin_top: Some(px), }
-    "scroll-margin-right" => { ..cur, margin_right: Some(px), }
-    "scroll-margin-bottom" => { ..cur, margin_bottom: Some(px), }
-    "scroll-margin-left" => { ..cur, margin_left: Some(px), }
+    "scroll-margin" => {
+      cur.margin_top = v
+      cur.margin_right = v
+      cur.margin_bottom = v
+      cur.margin_left = v
+    }
+    "scroll-margin-inline" => {
+      cur.margin_left = v
+      cur.margin_right = v
+    }
+    "scroll-margin-block" => {
+      cur.margin_top = v
+      cur.margin_bottom = v
+    }
+    "scroll-margin-top" => cur.margin_top = v
+    "scroll-margin-right" => cur.margin_right = v
+    "scroll-margin-bottom" => cur.margin_bottom = v
+    "scroll-margin-left" => cur.margin_left = v
     "scroll-margin-inline-start" =>
       if rtl {
-        { ..cur, margin_right: Some(px), }
+        cur.margin_right = v
       } else {
-        { ..cur, margin_left: Some(px), }
+        cur.margin_left = v
       }
     "scroll-margin-inline-end" =>
       if rtl {
-        { ..cur, margin_left: Some(px), }
+        cur.margin_left = v
       } else {
-        { ..cur, margin_right: Some(px), }
+        cur.margin_right = v
       }
-    _ => cur
+    _ => ()
   }
 }
 
@@ -138,7 +230,7 @@ fn apply_compiled_interactivity_list(
   tw_ctx : @Tailwind.TwContext,
   rtl : Bool,
   user_select : Ref[UserSelectMode],
-  scroll : Ref[ScrollStyleSpec],
+  scroll : ScrollStyleBuf,
   touch_action : Ref[TouchActionSpec],
   pointer_events : Ref[PointerEventsMode?],
   cursor : Ref[CursorMode?],
@@ -174,80 +266,59 @@ fn apply_compiled_interactivity_list(
         @Tailwind.TwDecl::SetCssProp(prop, val) =>
           match prop {
             "cursor" =>
-              match CursorMode::parse(val) {
-                Some(cm) => cursor.val = Some(cm)
-                None => ()
+              if CursorMode::parse(val) is Some(cm) {
+                cursor.val = Some(cm)
               }
             "pointer-events" =>
-              match PointerEventsMode::parse(val) {
-                Some(pm) => pointer_events.val = Some(pm)
-                None => ()
+              if PointerEventsMode::parse(val) is Some(pm) {
+                pointer_events.val = Some(pm)
               }
             "touch-action" =>
               touch_action.val = touch_action.val.apply_css_value(val)
             "user-select" =>
-              match UserSelectMode::parse(val) {
-                Some(m) => user_select.val = m
-                None => ()
+              if UserSelectMode::parse(val) is Some(m) {
+                user_select.val = m
               }
             "scroll-behavior" =>
-              match ScrollBehaviorMode::parse(val) {
-                Some(b) => scroll.val = { ..scroll.val, behavior: b, }
-                None => ()
+              if ScrollBehaviorMode::parse(val) is Some(b) {
+                scroll.behavior = b
               }
-            "--tw-scroll-snap-strictness" =>
-              match val.trim() {
-                "mandatory" =>
-                  scroll.val = { ..scroll.val, snap_strictness: Mandatory, }
-                "proximity" =>
-                  scroll.val = { ..scroll.val, snap_strictness: Proximity, }
-                _ => ()
+            "--tw-scroll-snap-strictness" => {
+              let t = val.trim()
+              if sv_eq(t, "mandatory") {
+                scroll.snap_strictness = Mandatory
+              } else if sv_eq(t, "proximity") {
+                scroll.snap_strictness = Proximity
               }
-            "scroll-snap-type" =>
-              scroll.val = apply_snap_type_css(scroll.val, val)
+            }
+            "scroll-snap-type" => apply_snap_type_css_into(scroll, val)
             "scroll-snap-align" =>
-              match ScrollSnapAlign::parse(val) {
-                Some(a) => scroll.val = { ..scroll.val, snap_align: a, }
-                None => ()
+              if ScrollSnapAlign::parse(val) is Some(a) {
+                scroll.snap_align = a
               }
             "scroll-snap-stop" =>
-              match ScrollSnapStop::parse(val) {
-                Some(st) => scroll.val = { ..scroll.val, snap_stop: st, }
-                None => ()
+              if ScrollSnapStop::parse(val) is Some(st) {
+                scroll.snap_stop = st
               }
             "overscroll-behavior" =>
-              match OverscrollMode::parse(val) {
-                Some(m) =>
-                  scroll.val = {
-                    ..scroll.val,
-                    overscroll: m,
-                    overscroll_x: Default,
-                    overscroll_y: Default,
-                  }
-                None => ()
+              if OverscrollMode::parse(val) is Some(m) {
+                scroll.overscroll = m
+                scroll.overscroll_x = Default
+                scroll.overscroll_y = Default
               }
             "overscroll-behavior-x" =>
-              match OverscrollMode::parse(val) {
-                Some(m) => scroll.val = { ..scroll.val, overscroll_x: m, }
-                None => ()
+              if OverscrollMode::parse(val) is Some(m) {
+                scroll.overscroll_x = m
               }
             "overscroll-behavior-y" =>
-              match OverscrollMode::parse(val) {
-                Some(m) => scroll.val = { ..scroll.val, overscroll_y: m, }
-                None => ()
+              if OverscrollMode::parse(val) is Some(m) {
+                scroll.overscroll_y = m
               }
             _ =>
               if prop.has_prefix("scroll-padding") ||
                 prop.has_prefix("scroll-margin") {
-                match parse_css_px_value(val) {
-                  Some(px) =>
-                    scroll.val = apply_scroll_edge_prop(
-                      scroll.val,
-                      prop,
-                      px,
-                      rtl,
-                    )
-                  None => ()
+                if parse_css_px_value(val) is Some(px) {
+                  apply_scroll_edge_prop_into(scroll, prop, px, rtl)
                 }
               }
           }
@@ -266,34 +337,26 @@ fn resolve_interactivity_entries(
   rtl : Bool,
 ) -> InteractivityResolved {
   let user_select : Ref[UserSelectMode] = { val: Default, }
-  let scroll : Ref[ScrollStyleSpec] = { val: ScrollStyleSpec::default(), }
+  let scroll = ScrollStyleBuf::default()
   let touch_action : Ref[TouchActionSpec] = { val: TouchActionSpec::default(), }
   let pointer_events : Ref[PointerEventsMode?] = { val: None, }
   let cursor : Ref[CursorMode?] = { val: None, }
-  match base_entry {
-    Some(be) => {
+  if base_entry is Some(be) {
+    apply_compiled_interactivity_list(
+      be.normal_compiled,
+      tw_ctx,
+      rtl,
+      user_select,
+      scroll,
+      touch_action,
+      pointer_events,
+      cursor,
+    )
+    if !window_active && be.inactive_compiled is Some(ic) {
       apply_compiled_interactivity_list(
-        be.normal_compiled,
-        tw_ctx,
-        rtl,
-        user_select,
-        scroll,
-        touch_action,
-        pointer_events,
-        cursor,
+        ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
       )
-      if !window_active {
-        match be.inactive_compiled {
-          Some(ic) =>
-            apply_compiled_interactivity_list(
-              ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events,
-              cursor,
-            )
-          None => ()
-        }
-      }
     }
-    None => ()
   }
   apply_compiled_interactivity_list(
     user_entry.normal_compiled,
@@ -305,20 +368,10 @@ fn resolve_interactivity_entries(
     pointer_events,
     cursor,
   )
-  if !window_active {
-    match user_entry.inactive_compiled {
-      Some(ic) =>
-        apply_compiled_interactivity_list(
-          ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
-        )
-      None => ()
-    }
-  }
-  let final_scroll = if scroll.val.snap_axis == Default ||
-    scroll.val.snap_axis == None_ {
-    { ..scroll.val, snap_strictness: Proximity, }
-  } else {
-    scroll.val
+  if !window_active && user_entry.inactive_compiled is Some(ic) {
+    apply_compiled_interactivity_list(
+      ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
+    )
   }
   let tab_index = match user_entry.tab_index {
     Some(_) as ti => ti
@@ -330,7 +383,7 @@ fn resolve_interactivity_entries(
   }
   {
     user_select: user_select.val,
-    scroll: final_scroll,
+    scroll: scroll.to_spec(),
     touch_action: touch_action.val,
     pointer_events: pointer_events.val,
     cursor: cursor.val,

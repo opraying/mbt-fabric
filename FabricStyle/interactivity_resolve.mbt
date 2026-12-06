@@ -207,33 +207,28 @@ fn normalize_interactivity_token(tok : StringView) -> String {
 }
 
 ///|
-fn apply_interactivity_to_view(
-  view : ViewVisuals,
+fn apply_interactivity_into_view(
+  out : ViewVisualsBuf,
   inter : InteractivityResolved,
-) -> ViewVisuals {
-  let mut out = view
-  match inter.cursor {
-    Some(c) => out = { ..out, cursor: Some(c), }
-    None => ()
+) -> Unit {
+  if inter.cursor is Some(c) {
+    out.cursor = Some(c)
   }
-  match inter.pointer_events {
-    Some(pe) => out = { ..out, pointer_events: Some(pe), }
-    None => ()
+  if inter.pointer_events is Some(pe) {
+    out.pointer_events = Some(pe)
   }
   if inter.user_select != Default {
-    out = { ..out, user_select: inter.user_select, }
+    out.user_select = inter.user_select
   }
   if inter.scroll.is_specified() {
-    out = { ..out, scroll: inter.scroll, }
+    out.scroll = inter.scroll
   }
   if inter.touch_action.is_specified() {
-    out = { ..out, touch_action: inter.touch_action, }
+    out.touch_action = inter.touch_action
   }
-  match inter.tab_index {
-    Some(ti) => out = { ..out, tab_index: Some(ti), }
-    None => ()
+  if inter.tab_index is Some(ti) {
+    out.tab_index = Some(ti)
   }
-  out
 }
 
 ///|
