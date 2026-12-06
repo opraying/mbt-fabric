@@ -128,6 +128,13 @@ pub fn ViewPropsPatch::diff_from(
     }
     _ => None
   }
+  let touch_action = match self.touch_action {
+    Some(v) if prev.touch_action != Some(v) => {
+      changed = true
+      Some(v)
+    }
+    _ => None
+  }
   let focusable = match self.focusable {
     Some(v) if prev.focusable != Some(v) => {
       changed = true
@@ -406,6 +413,7 @@ pub fn ViewPropsPatch::diff_from(
       pointer_events,
       user_select,
       scroll,
+      touch_action,
       focusable,
       focused_visual,
       image_uri,

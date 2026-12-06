@@ -217,10 +217,12 @@ pub(all) struct ViewVisuals {
   transform : Transform2D
   clips : Bool
   hidden : Bool
-  cursor : @TailwindTokens.CursorStyleSpec?
-  pointer_events_none : Bool
+  cursor : CursorMode?
+  pointer_events : PointerEventsMode?
   user_select : UserSelectMode
   scroll : ScrollStyleSpec
+  touch_action : TouchActionSpec
+  tab_index : Int32?
 }
 
 ///|
@@ -240,9 +242,11 @@ pub fn ViewVisuals::default() -> ViewVisuals {
     clips: false,
     hidden: false,
     cursor: None,
-    pointer_events_none: false,
+    pointer_events: None,
     user_select: Default,
     scroll: ScrollStyleSpec::default(),
+    touch_action: TouchActionSpec::default(),
+    tab_index: None,
   }
 }
 
@@ -270,9 +274,11 @@ pub fn ViewVisuals::is_visually_empty(self : ViewVisuals) -> Bool {
   !self.clips &&
   !self.hidden &&
   self.cursor is None &&
-  !self.pointer_events_none &&
+  self.pointer_events is None &&
   self.user_select == Default &&
-  !self.scroll.is_specified()
+  !self.scroll.is_specified() &&
+  !self.touch_action.is_specified() &&
+  self.tab_index is None
 }
 
 ///|
@@ -375,8 +381,12 @@ pub(all) struct StylePatch {
   text_decoration : PropOverride[Int32]
   tint_color : PropOverride[@TailwindTokens.RgbaColor]
   control_size : PropOverride[ControlSize]
+  cursor : PropOverride[CursorMode]
+  pointer_events : PropOverride[PointerEventsMode]
   user_select : PropOverride[UserSelectMode]
   scroll : PropOverride[ScrollStyleSpec]
+  touch_action : PropOverride[TouchActionSpec]
+  tab_index : PropOverride[Int32]
 }
 
 ///|
@@ -413,8 +423,12 @@ pub fn StylePatch::empty() -> StylePatch {
     text_decoration: Unchanged,
     tint_color: Unchanged,
     control_size: Unchanged,
+    cursor: Unchanged,
+    pointer_events: Unchanged,
     user_select: Unchanged,
     scroll: Unchanged,
+    touch_action: Unchanged,
+    tab_index: Unchanged,
   }
 }
 

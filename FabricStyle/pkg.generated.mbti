@@ -46,6 +46,36 @@ pub(all) enum ControlSize {
 pub fn ControlSize::from_metrics(height? : Double, font_size? : Double) -> Self
 pub fn ControlSize::to_code(Self) -> Int32
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CursorMode {
+  Auto
+  Default
+  Pointer
+  Text
+  NotAllowed
+  Grab
+  Grabbing
+  EwResize
+  NsResize
+  NeswResize
+  NwseResize
+  ColResize
+  RowResize
+  Move
+  Crosshair
+  Wait
+  Progress
+  ZoomIn
+  ZoomOut
+  None_
+  Help
+}
+pub fn CursorMode::from_code(Int32) -> Self
+pub fn CursorMode::from_tailwind(@TailwindTokens.CursorStyleSpec) -> Self
+pub fn CursorMode::parse(StringView) -> Self?
+pub fn CursorMode::to_code(Self) -> Int32
+pub fn CursorMode::to_css(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct InheritedContext {
   text_color : @TailwindTokens.RgbaColor
@@ -94,6 +124,19 @@ pub(all) enum PatchVal[T] {
   Keep
   Set(T)
 }
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PointerEventsMode {
+  Auto
+  BoxNone
+  BoxOnly
+  None_
+}
+pub fn PointerEventsMode::allows_children_hit(Self) -> Bool
+pub fn PointerEventsMode::allows_self_hit(Self) -> Bool
+pub fn PointerEventsMode::parse(StringView) -> Self?
+pub fn PointerEventsMode::to_css(Self) -> String
+pub fn PointerEventsMode::to_web_css(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PropOverride[T] {
@@ -210,7 +253,11 @@ pub fn StyleEngine::design(Self) -> @TailwindTokens.DesignSystemSpec
 pub fn StyleEngine::has_dynamic_deps(Self, StringView) -> Bool
 pub fn StyleEngine::new(design? : @TailwindTokens.DesignSystemSpec) -> Self
 pub fn StyleEngine::resolve(Self, class_str? : StringView, base_class? : StringView, base_patch? : StylePatch, inline_patch? : StylePatch, state_patches? : ArrayView[(UInt32, StylePatch)], inherited? : InheritedContext, states? : UInt32, position? : UInt32, group_states? : Map[String, UInt32], peer_states? : Map[String, UInt32], data_attrs? : Map[String, String], aria_attrs? : Map[String, String], default_chrome? : ChromeMode, chrome_override? : ChromeMode, default_row? : Bool, parent_space_x? : Double, parent_space_y? : Double) -> ResolvedNodeStyle
+pub fn StyleEngine::resolve_cursor(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> CursorMode?
+pub fn StyleEngine::resolve_pointer_events(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> PointerEventsMode?
 pub fn StyleEngine::resolve_scroll_style(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> ScrollStyleSpec
+pub fn StyleEngine::resolve_tab_index(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> Int32?
+pub fn StyleEngine::resolve_touch_action(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> TouchActionSpec
 pub fn StyleEngine::resolve_user_select(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> UserSelectMode
 pub fn StyleEngine::set_design(Self, @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn StyleEngine::should_restyle(Self, StringView, @Tailwind.TwContext, @Tailwind.TwContext, window_active_changed? : Bool) -> Bool
@@ -248,8 +295,12 @@ pub(all) struct StylePatch {
   text_decoration : PropOverride[Int32]
   tint_color : PropOverride[@TailwindTokens.RgbaColor]
   control_size : PropOverride[ControlSize]
+  cursor : PropOverride[CursorMode]
+  pointer_events : PropOverride[PointerEventsMode]
   user_select : PropOverride[UserSelectMode]
   scroll : PropOverride[ScrollStyleSpec]
+  touch_action : PropOverride[TouchActionSpec]
+  tab_index : PropOverride[Int32]
 }
 pub fn StylePatch::empty() -> Self
 
@@ -329,6 +380,28 @@ pub(all) struct TextVisuals {
 }
 pub fn TextVisuals::default() -> Self
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct TouchActionSpec {
+  specified : Bool
+  is_auto : Bool
+  manipulation : Bool
+  pan_x : Bool
+  pan_y : Bool
+  pinch : Bool
+  unmapped : Bool
+}
+pub fn TouchActionSpec::allows_pan_x(Self) -> Bool
+pub fn TouchActionSpec::allows_pan_y(Self) -> Bool
+pub fn TouchActionSpec::allows_pinch(Self) -> Bool
+pub fn TouchActionSpec::apply_css_value(Self, StringView) -> Self
+pub fn TouchActionSpec::auto() -> Self
+pub fn TouchActionSpec::default() -> Self
+pub fn TouchActionSpec::is_specified(Self) -> Bool
+pub fn TouchActionSpec::manipulation() -> Self
+pub fn TouchActionSpec::none() -> Self
+pub fn TouchActionSpec::parse(StringView) -> Self?
+pub fn TouchActionSpec::to_css(Self) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Transform2D {
   tx : Double
@@ -377,10 +450,12 @@ pub(all) struct ViewVisuals {
   transform : Transform2D
   clips : Bool
   hidden : Bool
-  cursor : @TailwindTokens.CursorStyleSpec?
-  pointer_events_none : Bool
+  cursor : CursorMode?
+  pointer_events : PointerEventsMode?
   user_select : UserSelectMode
   scroll : ScrollStyleSpec
+  touch_action : TouchActionSpec
+  tab_index : Int32?
 }
 pub fn ViewVisuals::default() -> Self
 pub fn ViewVisuals::is_visually_empty(Self) -> Bool
@@ -400,10 +475,12 @@ pub(all) struct VisualPatch {
   transform : PatchVal[Transform2D]
   clips : PatchVal[Bool]
   hidden : PatchVal[Bool]
-  cursor : PatchVal[@TailwindTokens.CursorStyleSpec?]
-  pointer_events_none : PatchVal[Bool]
+  cursor : PatchVal[CursorMode?]
+  pointer_events : PatchVal[PointerEventsMode?]
   user_select : PatchVal[UserSelectMode]
   scroll : PatchVal[ScrollStyleSpec]
+  touch_action : PatchVal[TouchActionSpec]
+  tab_index : PatchVal[Int32?]
   text_color : PatchVal[@TailwindTokens.RgbaColor]
   font_size : PatchVal[Double]
   font_weight : PatchVal[Int32]

@@ -57,24 +57,6 @@ fn border_line_code(s : @TailwindTokens.BorderLineStyle) -> Int32 {
 }
 
 ///|
-fn cursor_style_code(c : @TailwindTokens.CursorStyleSpec) -> Int32 {
-  match c {
-    Auto => 0
-    Default => 1
-    Pointer => 2
-    Text => 3
-    NotAllowed => 4
-    Grab => 5
-    Grabbing => 6
-    ColResize => 11
-    RowResize => 12
-    Move => 13
-    Crosshair => 14
-    ZoomIn | ZoomOut | None => 0
-  }
-}
-
-///|
 fn control_size_code(cs : @FabricStyle.ControlSize) -> Int32 {
   match cs {
     Regular => 0
@@ -357,7 +339,7 @@ pub fn visual_patch_to_view_props(
   }
   match patch.cursor {
     Set(Some(cur)) => {
-      out = { ..out, cursor: Some(cursor_style_code(cur)), }
+      out = { ..out, cursor: Some(cur.to_code()), }
       changed = true
     }
     Set(None) =>
@@ -370,14 +352,18 @@ pub fn visual_patch_to_view_props(
       }
     Keep => ()
   }
-  match patch.pointer_events_none {
-    Set(none_on) =>
-      if none_on || prev is Some(_) {
-        out = {
-          ..out,
-          pointer_events: Some(if none_on { None_ } else { Auto }),
+  match patch.pointer_events {
+    Set(Some(mode)) => {
+      out = { ..out, pointer_events: Some(mode), }
+      changed = true
+    }
+    Set(None) =>
+      match prev {
+        Some(p) if p.view.pointer_events is Some(_) => {
+          out = { ..out, pointer_events: Some(Auto), }
+          changed = true
         }
-        changed = true
+        _ => ()
       }
     Keep => ()
   }
@@ -409,6 +395,37 @@ pub fn visual_patch_to_view_props(
           }
           _ => ()
         }
+      }
+    Keep => ()
+  }
+  match patch.touch_action {
+    Set(spec) =>
+      if spec.is_specified() {
+        out = { ..out, touch_action: Some(spec), }
+        changed = true
+      } else {
+        match prev {
+          Some(p) if p.view.touch_action.is_specified() => {
+            out = { ..out, touch_action: Some(spec), }
+            changed = true
+          }
+          _ => ()
+        }
+      }
+    Keep => ()
+  }
+  match patch.tab_index {
+    Set(Some(ti)) => {
+      out = { ..out, focusable: Some(pack_focusable_patch(true, ti)), }
+      changed = true
+    }
+    Set(None) =>
+      match prev {
+        Some(p) if p.view.tab_index is Some(_) => {
+          out = { ..out, focusable: Some(0), }
+          changed = true
+        }
+        _ => ()
       }
     Keep => ()
   }

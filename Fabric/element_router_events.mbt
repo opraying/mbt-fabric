@@ -266,21 +266,44 @@ fn ElementDeliveryRouter::node_effectively_enabled(
 
 ///|
 /// Return ordered focusable tab stops within optional `scope_root`.
+/// Positive `tab_index > 0` stops rank before `tab_index == 0` in ascending
+/// numeric then mount order; `tab_index < 0` stops are skipped by Tab.
 pub fn ElementDeliveryRouter::tab_stops(
   self : ElementDeliveryRouter,
   scope_root~ : Int32 = 0,
 ) -> Array[Int32] {
-  let out : Array[Int32] = []
-  for id in self.mount_order {
+  let positive : Array[(Int32, Int32, Int32)] = []
+  let zero : Array[Int32] = []
+  for ord, id in self.mount_order {
     if id <= 1 {
       continue
     }
     match self.focus_nodes.get(id) {
       Some(rec) if rec.focusable &&
+        rec.tab_index >= 0 &&
         self.node_within(id, scope_root) &&
-        self.node_effectively_enabled(id) => out.push(id)
+        self.node_effectively_enabled(id) =>
+        if rec.tab_index > 0 {
+          positive.push((rec.tab_index, ord, id))
+        } else {
+          zero.push(id)
+        }
       _ => ()
     }
+  }
+  positive.sort_by(fn(a, b) {
+    if a.0 != b.0 {
+      a.0.compare(b.0)
+    } else {
+      a.1.compare(b.1)
+    }
+  })
+  let out : Array[Int32] = Array(capacity=positive.length() + zero.length())
+  for entry in positive {
+    out.push(entry.2)
+  }
+  for id in zero {
+    out.push(id)
   }
   out
 }

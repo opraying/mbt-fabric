@@ -22,6 +22,14 @@ pub const DEFAULT_SYNC_BATCH_CAP : Int32 = 64
 
 pub const DEFAULT_SYNC_BUDGET_MS : Double = 1.5
 
+pub const GESTURE_PHASE_BEGAN : Int32 = 1
+
+pub const GESTURE_PHASE_CANCELLED : Int32 = 4
+
+pub const GESTURE_PHASE_CHANGED : Int32 = 2
+
+pub const GESTURE_PHASE_ENDED : Int32 = 3
+
 pub const LIST_OVERSCAN_FACTOR : Double = 0.5
 
 pub const NAV_FADE_MS : Double = 200.0
@@ -54,11 +62,17 @@ pub fn classify_codepoint(Char) -> UnicodeWidthClass
 
 pub fn color_rgba_to_rgba(ColorRGBA) -> @TailwindTokens.RgbaColor
 
+pub fn cursor_code_from_css(StringView) -> Int32?
+
+pub fn cursor_css_name(Int32) -> String
+
 pub fn default_measure_native_widget(PlatformKind, Int32, String, Array[String], Int32, Double) -> (Double, Double)
 
 pub fn estimate_char_advance(Char, Double, Int32) -> Double
 
 pub fn estimate_text_box(String, Double, Int32, Double, Double, Int32) -> (Double, Double)
+
+pub fn gesture_phase_is_end(Int32) -> Bool
 
 pub fn inv_transform_local_pt(Double, Double, Rect, Transform2D) -> (Double, Double)?
 
@@ -69,6 +83,8 @@ pub fn nav_ease(Double) -> Double
 pub fn nav_pop_offsets(Double, Double) -> (Double, Double)
 
 pub fn nav_push_offsets(Double, Double) -> (Double, Double)
+
+pub fn pack_focusable_patch(Bool, Int32) -> Int32
 
 pub fn resolve_ax_role(AxDesired) -> AxRole
 
@@ -95,6 +111,8 @@ pub fn scroll_zoom_anchor_offset(Double, Double, Double, Double, Double, Double)
 pub fn scroll_zoom_clamp(Double, Double, Double) -> Double
 
 pub fn scroll_zoom_clamp_offset(Double, Double, Double, Double, Double, Double, Double) -> (Double, Double)
+
+pub fn unpack_focusable_patch(Int32) -> (Bool, Int32)
 
 pub fn visual_patch_to_view_props(@FabricStyle.NodeVisuals?, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch) -> (ViewPropsPatch, Bool)
 
@@ -321,13 +339,14 @@ pub fn ElementDeliveryRouter::deliver_slider_pan(Self, Int32, Double) -> Bool
 pub fn[D : ToolkitDriver] ElementDeliveryRouter::focus_node(Self, Int32, visible? : Bool, focus_scope? : Int32, keymap_count? : Int32, D) -> Bool
 pub fn ElementDeliveryRouter::focus_path(Self) -> Array[Int32]
 pub fn ElementDeliveryRouter::is_editing(Self) -> Bool
+pub fn ElementDeliveryRouter::is_focus_target(Self, Int32) -> Bool
 pub fn[D : ToolkitDriver] ElementDeliveryRouter::move_focus(Self, FocusMoveDir, focus_scope? : Int32, wrap? : Bool, keymap_count? : Int32, D) -> Int32
 pub fn ElementDeliveryRouter::new() -> Self
 pub fn ElementDeliveryRouter::owner_of(Self, Int32) -> Int32?
 pub fn ElementDeliveryRouter::register_control(Self, Int32, ElementControlKind, controlled? : Bool, checked? : Bool, selected? : Bool, value? : Double, min_val? : Double, max_val? : Double, step? : Double, focusable? : Bool) -> Unit
 pub fn ElementDeliveryRouter::register_node(Self, Int32, Int32, ViewKind) -> Unit
 pub fn ElementDeliveryRouter::remove_node(Self, Int32) -> Unit
-pub fn ElementDeliveryRouter::set_node_focus_flags(Self, Int32, focusable? : Bool?, disabled? : Bool?, hidden? : Bool?) -> Unit
+pub fn ElementDeliveryRouter::set_node_focus_flags(Self, Int32, focusable? : Bool?, tab_index? : Int32?, disabled? : Bool?, hidden? : Bool?) -> Unit
 pub fn ElementDeliveryRouter::set_node_parent(Self, Int32, Int32) -> Unit
 pub fn ElementDeliveryRouter::set_prop(Self, Int32, String, ElementPropValue) -> Bool
 pub fn ElementDeliveryRouter::tab_stops(Self, scope_root? : Int32) -> Array[Int32]
@@ -398,6 +417,7 @@ pub struct FabricCoordinator[D] {
 pub fn[D : ToolkitDriver] FabricCoordinator::close_overlay(Self[D], Int32, reason? : OpenChangeReason) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::create_node(Self[D], Int32, ViewKind) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(Self[D], Int32, animate_leave? : Bool, scale_out? : Bool) -> Unit
+pub fn[D : ToolkitDriver] FabricCoordinator::flush_pending_inputs(Self[D], Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(Self[D], Int32, Int32, before? : Int32) -> Unit
 pub fn[D] FabricCoordinator::new(D, reduce_motion? : Bool, dev_reload_guard? : Bool) -> Self[D]
 pub fn[D : ToolkitDriver] FabricCoordinator::open_overlay(Self[D], OverlayEntry) -> Unit
@@ -498,6 +518,7 @@ pub(all) struct FocusNodeRecord {
   id : Int32
   mut parent : Int32
   mut focusable : Bool
+  mut tab_index : Int32
   mut disabled : Bool
   mut hidden : Bool
   mut is_text_input : Bool
@@ -560,11 +581,15 @@ pub(all) enum HostInputEvent {
   PointerDown(x~ : Double, y~ : Double, hit_id~ : Int32)
   PointerMove(x~ : Double, y~ : Double, hit_id~ : Int32)
   PointerUp(x~ : Double, y~ : Double, hit_id~ : Int32)
+  ContextMenu(x~ : Double, y~ : Double, hit_id~ : Int32)
+  Pinch(x~ : Double, y~ : Double, hit_id~ : Int32, scale~ : Double, phase~ : Int32)
+  Rotation(x~ : Double, y~ : Double, hit_id~ : Int32, rotation~ : Double, phase~ : Int32)
   ScrollDragBegin(scroll_id~ : Int32)
   ScrollDragMove(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
   ScrollDragEnd(scroll_id~ : Int32, vx~ : Double?, vy~ : Double?)
   WheelStep(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
   KeyDown(stroke~ : Keystroke, repeat~ : Bool)
+  KeyUp(stroke~ : Keystroke)
   TextEdit(node_id~ : Int32, text~ : String, edit_count~ : Int32, composing~ : Bool)
   TextSelection(node_id~ : Int32, start~ : Int32, end~ : Int32)
   TextSubmit(node_id~ : Int32)
@@ -871,14 +896,6 @@ pub(all) enum PlatformKind {
 pub fn PlatformKind::is_apple(Self) -> Bool
 pub fn PlatformKind::is_desktop(Self) -> Bool
 
-#derive(Eq, @debug.Debug)
-pub(all) enum PointerEventsMode {
-  Auto
-  BoxNone
-  BoxOnly
-  None_
-}
-
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum PrimitiveKind {
   Root
@@ -919,6 +936,7 @@ pub struct ScrollAndVirtualList {
   scrolls : Map[Int32, ScrollViewState]
   lists : Map[Int32, VirtualListState]
   scroll_styles : Map[Int32, @FabricStyle.ScrollStyleSpec]
+  touch_actions : Map[Int32, @FabricStyle.TouchActionSpec]
   mut pending_events : Array[GuestEvent]
   // private fields
 }
@@ -937,9 +955,11 @@ pub fn ScrollAndVirtualList::scroll_style(Self, Int32) -> @FabricStyle.ScrollSty
 pub fn ScrollAndVirtualList::scroll_to(Self, Int32, Double, Double, Bool, Double) -> Unit
 pub fn ScrollAndVirtualList::set_content_size(Self, Int32, Double, Double) -> Unit
 pub fn ScrollAndVirtualList::set_scroll_style(Self, Int32, @FabricStyle.ScrollStyleSpec) -> Unit
+pub fn ScrollAndVirtualList::set_touch_action(Self, Int32, @FabricStyle.TouchActionSpec) -> Unit
 pub fn ScrollAndVirtualList::set_viewport(Self, Int32, Double, Double) -> Unit
 pub fn ScrollAndVirtualList::take_events(Self) -> Array[GuestEvent]
 pub fn[D : ToolkitDriver] ScrollAndVirtualList::tick_scrolls(Self, Double, D) -> Bool
+pub fn ScrollAndVirtualList::touch_action(Self, Int32) -> @FabricStyle.TouchActionSpec?
 pub fn ScrollAndVirtualList::wants_frames(Self) -> Bool
 pub fn ScrollAndVirtualList::wheel_step(Self, Int32, Double, Double, Double) -> Unit
 pub fn ScrollAndVirtualList::zoom_to(Self, Int32, Double, (Double, Double)?, Bool, Double) -> Unit
@@ -1115,9 +1135,10 @@ pub(all) struct ViewPropsPatch {
   corner_radius : Double?
   hidden : Bool?
   clips : Bool?
-  pointer_events : PointerEventsMode?
+  pointer_events : @FabricStyle.PointerEventsMode?
   user_select : @FabricStyle.UserSelectMode?
   scroll : @FabricStyle.ScrollStyleSpec?
+  touch_action : @FabricStyle.TouchActionSpec?
   focusable : Int32?
   focused_visual : Bool?
   image_uri : String?
@@ -1199,7 +1220,11 @@ pub(all) struct VirtualSlot {
 }
 
 // Type aliases
+pub using @FabricStyle {type CursorMode}
+
 pub using @FabricStyle {type OverscrollMode}
+
+pub using @FabricStyle {type PointerEventsMode}
 
 pub using @FabricStyle {type ScrollBehaviorMode}
 
@@ -1212,6 +1237,8 @@ pub using @FabricStyle {type ScrollSnapStop}
 pub using @FabricStyle {type ScrollSnapStrictness}
 
 pub using @FabricStyle {type ScrollStyleSpec}
+
+pub using @FabricStyle {type TouchActionSpec}
 
 pub using @FabricStyle {type UserSelectMode}
 

@@ -8,6 +8,7 @@ pub struct ScrollAndVirtualList {
   scrolls : Map[Int32, ScrollViewState]
   lists : Map[Int32, VirtualListState]
   scroll_styles : Map[Int32, ScrollStyleSpec]
+  touch_actions : Map[Int32, TouchActionSpec]
   mut pending_events : Array[GuestEvent]
   priv layout_commits : Array[(Int32, Rect, Transform2D, Double)]
 }
@@ -19,6 +20,7 @@ pub fn ScrollAndVirtualList::new() -> ScrollAndVirtualList {
     scrolls: Map([]),
     lists: Map([]),
     scroll_styles: Map([]),
+    touch_actions: Map([]),
     pending_events: [],
     layout_commits: [],
   }
@@ -194,6 +196,11 @@ pub fn ScrollAndVirtualList::drag_move(
   match self.scrolls.get(id) {
     None => ()
     Some(s) => {
+      let (eff_dx, eff_dy) = match self.touch_actions.get(id) {
+        Some(ta) if ta.is_specified() && !ta.is_auto =>
+          (if ta.pan_x { dx } else { 0.0 }, if ta.pan_y { dy } else { 0.0 })
+        _ => (dx, dy)
+      }
       let (prev_raw, prev_ms) = match s.phase {
         Drag(raw~, last_ms~, ..) => (raw, last_ms)
         _ => {
@@ -202,7 +209,7 @@ pub fn ScrollAndVirtualList::drag_move(
         }
       }
       let dt = (now_ms - prev_ms).max(1.0)
-      let delta_main = if s.horizontal { dx } else { dy }
+      let delta_main = if s.horizontal { eff_dx } else { eff_dy }
       let raw = prev_raw + delta_main
       let pos = scroll_dragged(
         raw,
@@ -216,14 +223,14 @@ pub fn ScrollAndVirtualList::drag_move(
       s.phase = Drag(raw~, last_ms=now_ms, vx~, vy~)
       if s.horizontal {
         let ny = if s.zooms() {
-          (s.y + dy).clamp(min=0.0, max=s.max_y())
+          (s.y + eff_dy).clamp(min=0.0, max=s.max_y())
         } else {
           s.y
         }
         s.move_to(pos, ny, s.zoom, now_ms)
       } else {
         let nx = if s.zooms() {
-          (s.x + dx).clamp(min=0.0, max=s.max_x())
+          (s.x + eff_dx).clamp(min=0.0, max=s.max_x())
         } else {
           s.x
         }
@@ -470,6 +477,29 @@ pub fn ScrollAndVirtualList::scroll_style(
 }
 
 ///|
+/// Apply or clear `TouchActionSpec` for node `id` (preserved across deferred `register_scroll`).
+pub fn ScrollAndVirtualList::set_touch_action(
+  self : ScrollAndVirtualList,
+  id : Int32,
+  spec : TouchActionSpec,
+) -> Unit {
+  if spec.is_specified() {
+    self.touch_actions.set(id, spec)
+  } else {
+    self.touch_actions.remove(id)
+  }
+}
+
+///|
+/// Return the active `TouchActionSpec` stored for node `id`, if specified.
+pub fn ScrollAndVirtualList::touch_action(
+  self : ScrollAndVirtualList,
+  id : Int32,
+) -> TouchActionSpec? {
+  self.touch_actions.get(id)
+}
+
+///|
 /// Remove all retained scroll, virtual list, and scroll style state for node `id`.
 pub fn ScrollAndVirtualList::remove_node(
   self : ScrollAndVirtualList,
@@ -478,6 +508,7 @@ pub fn ScrollAndVirtualList::remove_node(
   self.scrolls.remove(id)
   self.lists.remove(id)
   self.scroll_styles.remove(id)
+  self.touch_actions.remove(id)
 }
 
 ///|
@@ -486,6 +517,7 @@ pub fn ScrollAndVirtualList::reset(self : ScrollAndVirtualList) -> Unit {
   self.scrolls.clear()
   self.lists.clear()
   self.scroll_styles.clear()
+  self.touch_actions.clear()
   self.pending_events = []
   self.layout_commits.clear()
 }

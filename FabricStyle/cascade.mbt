@@ -72,7 +72,7 @@ pub fn StyleEngine::resolve(
     }
     None => ()
   }
-  let (resolved, class_props, tw_user_select, tw_scroll) = if can_use_cache {
+  let (resolved, class_props, interactivity) = if can_use_cache {
     let ck : CacheKey = {
       class_str: class_str.to_owned(),
       design_key: self.design.cache_key(),
@@ -129,7 +129,7 @@ pub fn StyleEngine::resolve(
             None => ()
           }
         }
-        let (us, sc) = resolve_interactivity_entries(
+        let inter = resolve_interactivity_entries(
           None,
           user_entry,
           tw_ctx,
@@ -139,8 +139,8 @@ pub fn StyleEngine::resolve(
         if self.resolved_cache.length() >= 2048 {
           self.resolved_cache.clear()
         }
-        self.resolved_cache[ck] = (rs, cp, us, sc)
-        (rs, cp, us, sc)
+        self.resolved_cache[ck] = (rs, cp, inter)
+        (rs, cp, inter)
       }
     }
   } else {
@@ -165,14 +165,14 @@ pub fn StyleEngine::resolve(
         None => ()
       }
     }
-    let (us, sc) = resolve_interactivity_entries(
+    let inter = resolve_interactivity_entries(
       base_entry,
       user_entry,
       tw_ctx,
       inherited.window_active,
       inherited.rtl,
     )
-    (rs, cp, us, sc)
+    (rs, cp, inter)
   }
   // Build ViewVisuals and TextVisuals starting from InheritedContext -> base_patch -> Tailwind -> state_patches -> inline_patch.
   let mut view = ViewVisuals::default()
@@ -289,19 +289,7 @@ pub fn StyleEngine::resolve(
   if resolved.hidden {
     view = { ..view, hidden: true, }
   }
-  match resolved.cursor {
-    Some(c) => view = { ..view, cursor: Some(c), }
-    None => ()
-  }
-  if resolved.pointer_events == Some(@TailwindTokens.PointerEvents::None_) {
-    view = { ..view, pointer_events_none: true, }
-  }
-  if tw_user_select != Default {
-    view = { ..view, user_select: tw_user_select, }
-  }
-  if tw_scroll.is_specified() {
-    view = { ..view, scroll: tw_scroll, }
-  }
+  view = apply_interactivity_to_view(view, interactivity)
   // Typography from Tailwind.
   match resolved.text_color {
     Some(tc) => text = { ..text, color: tc, color_explicit: true, }

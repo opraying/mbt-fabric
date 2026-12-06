@@ -52,8 +52,12 @@ fn mask_base_patch_by_inline(
         text_decoration: mask_override(bp.text_decoration, ip.text_decoration),
         tint_color: mask_override(bp.tint_color, ip.tint_color),
         control_size: mask_override(bp.control_size, ip.control_size),
+        cursor: mask_override(bp.cursor, ip.cursor),
+        pointer_events: mask_override(bp.pointer_events, ip.pointer_events),
         user_select: mask_override(bp.user_select, ip.user_select),
         scroll: mask_override(bp.scroll, ip.scroll),
+        touch_action: mask_override(bp.touch_action, ip.touch_action),
+        tab_index: mask_override(bp.tab_index, ip.tab_index),
       })
     _ => base_patch
   }
@@ -286,6 +290,16 @@ fn apply_visual_patch(
     Unset => v = { ..v, transform: fallback_view.transform, }
     Unchanged => ()
   }
+  match patch.cursor {
+    Override(c) => v = { ..v, cursor: Some(c), }
+    Unset => v = { ..v, cursor: fallback_view.cursor, }
+    Unchanged => ()
+  }
+  match patch.pointer_events {
+    Override(pe) => v = { ..v, pointer_events: Some(pe), }
+    Unset => v = { ..v, pointer_events: fallback_view.pointer_events, }
+    Unchanged => ()
+  }
   match patch.user_select {
     Override(us) => v = { ..v, user_select: us, }
     Unset => v = { ..v, user_select: fallback_view.user_select, }
@@ -294,6 +308,16 @@ fn apply_visual_patch(
   match patch.scroll {
     Override(sc) => v = { ..v, scroll: sc, }
     Unset => v = { ..v, scroll: fallback_view.scroll, }
+    Unchanged => ()
+  }
+  match patch.touch_action {
+    Override(ta) => v = { ..v, touch_action: ta, }
+    Unset => v = { ..v, touch_action: fallback_view.touch_action, }
+    Unchanged => ()
+  }
+  match patch.tab_index {
+    Override(ti) => v = { ..v, tab_index: Some(ti), }
+    Unset => v = { ..v, tab_index: fallback_view.tab_index, }
     Unchanged => ()
   }
   match patch.text_color {

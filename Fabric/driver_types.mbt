@@ -4,6 +4,9 @@
 
 ///|
 pub using @FabricStyle {
+  type PointerEventsMode,
+  type TouchActionSpec,
+  type CursorMode,
   type UserSelectMode,
   type ScrollBehaviorMode,
   type ScrollSnapAxis,
@@ -146,16 +149,6 @@ pub(all) struct ColorRGBA {
 }
 
 ///|
-/// Hit-testing policy applied to a mounted view.
-#derive(Eq, @debug.Debug)
-pub(all) enum PointerEventsMode {
-  Auto
-  BoxNone
-  BoxOnly
-  None_
-}
-
-///|
 /// Batched text measurement query passed to `ToolkitDriver::measure_text_batch`.
 #derive(Eq, @debug.Debug)
 pub(all) struct TextMeasureItem {
@@ -200,6 +193,7 @@ pub(all) struct ViewPropsPatch {
   pointer_events : PointerEventsMode?
   user_select : UserSelectMode?
   scroll : ScrollStyleSpec?
+  touch_action : TouchActionSpec?
   focusable : Int32?
   focused_visual : Bool?
   image_uri : String?
@@ -260,6 +254,7 @@ pub fn ViewPropsPatch::empty() -> ViewPropsPatch {
     pointer_events: None,
     user_select: None,
     scroll: None,
+    touch_action: None,
     focusable: None,
     focused_visual: None,
     image_uri: None,
@@ -332,6 +327,7 @@ pub fn ViewPropsPatch::merge(
     pointer_events: patch_pick(next.pointer_events, self.pointer_events),
     user_select: patch_pick(next.user_select, self.user_select),
     scroll: patch_pick(next.scroll, self.scroll),
+    touch_action: patch_pick(next.touch_action, self.touch_action),
     focusable: patch_pick(next.focusable, self.focusable),
     focused_visual: patch_pick(next.focused_visual, self.focused_visual),
     image_uri: patch_pick(next.image_uri, self.image_uri),

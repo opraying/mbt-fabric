@@ -15,10 +15,12 @@ pub(all) struct VisualPatch {
   transform : PatchVal[Transform2D]
   clips : PatchVal[Bool]
   hidden : PatchVal[Bool]
-  cursor : PatchVal[@TailwindTokens.CursorStyleSpec?]
-  pointer_events_none : PatchVal[Bool]
+  cursor : PatchVal[CursorMode?]
+  pointer_events : PatchVal[PointerEventsMode?]
   user_select : PatchVal[UserSelectMode]
   scroll : PatchVal[ScrollStyleSpec]
+  touch_action : PatchVal[TouchActionSpec]
+  tab_index : PatchVal[Int32?]
   text_color : PatchVal[@TailwindTokens.RgbaColor]
   font_size : PatchVal[Double]
   font_weight : PatchVal[Int32]
@@ -102,9 +104,9 @@ pub fn diff_visuals(
     clips: diff_field(pv.map(fn(v) { v.clips }), next.view.clips, changed),
     hidden: diff_field(pv.map(fn(v) { v.hidden }), next.view.hidden, changed),
     cursor: diff_field(pv.map(fn(v) { v.cursor }), next.view.cursor, changed),
-    pointer_events_none: diff_field(
-      pv.map(fn(v) { v.pointer_events_none }),
-      next.view.pointer_events_none,
+    pointer_events: diff_field(
+      pv.map(fn(v) { v.pointer_events }),
+      next.view.pointer_events,
       changed,
     ),
     user_select: diff_field(
@@ -113,6 +115,16 @@ pub fn diff_visuals(
       changed,
     ),
     scroll: diff_field(pv.map(fn(v) { v.scroll }), next.view.scroll, changed),
+    touch_action: diff_field(
+      pv.map(fn(v) { v.touch_action }),
+      next.view.touch_action,
+      changed,
+    ),
+    tab_index: diff_field(
+      pv.map(fn(v) { v.tab_index }),
+      next.view.tab_index,
+      changed,
+    ),
     text_color: diff_field(pt.map(fn(t) { t.color }), next.text.color, changed),
     font_size: diff_field(
       pt.map(fn(t) { t.font_size }),

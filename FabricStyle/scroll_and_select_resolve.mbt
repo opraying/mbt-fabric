@@ -139,6 +139,9 @@ fn apply_compiled_interactivity_list(
   rtl : Bool,
   user_select : Ref[UserSelectMode],
   scroll : Ref[ScrollStyleSpec],
+  touch_action : Ref[TouchActionSpec],
+  pointer_events : Ref[PointerEventsMode?],
+  cursor : Ref[CursorMode?],
 ) -> Unit {
   for rule in compiled.rules {
     if !rule.cond.matches(tw_ctx) {
@@ -146,6 +149,15 @@ fn apply_compiled_interactivity_list(
     }
     for decl in rule.decls {
       match decl {
+        @Tailwind.TwDecl::SetCursor(c) =>
+          cursor.val = Some(CursorMode::from_tailwind(c))
+        @Tailwind.TwDecl::SetPointerEvents(pe) =>
+          pointer_events.val = Some(
+            match pe {
+              Auto => Auto
+              None_ => None_
+            },
+          )
         @Tailwind.TwDecl::SetUserSelectMode(mode) =>
           user_select.val = match mode {
             None_ => None_
@@ -161,6 +173,18 @@ fn apply_compiled_interactivity_list(
           }
         @Tailwind.TwDecl::SetCssProp(prop, val) =>
           match prop {
+            "cursor" =>
+              match CursorMode::parse(val) {
+                Some(cm) => cursor.val = Some(cm)
+                None => ()
+              }
+            "pointer-events" =>
+              match PointerEventsMode::parse(val) {
+                Some(pm) => pointer_events.val = Some(pm)
+                None => ()
+              }
+            "touch-action" =>
+              touch_action.val = touch_action.val.apply_css_value(val)
             "user-select" =>
               match UserSelectMode::parse(val) {
                 Some(m) => user_select.val = m
@@ -240,9 +264,12 @@ fn resolve_interactivity_entries(
   tw_ctx : @Tailwind.TwContext,
   window_active : Bool,
   rtl : Bool,
-) -> (UserSelectMode, ScrollStyleSpec) {
+) -> InteractivityResolved {
   let user_select : Ref[UserSelectMode] = { val: Default, }
   let scroll : Ref[ScrollStyleSpec] = { val: ScrollStyleSpec::default(), }
+  let touch_action : Ref[TouchActionSpec] = { val: TouchActionSpec::default(), }
+  let pointer_events : Ref[PointerEventsMode?] = { val: None, }
+  let cursor : Ref[CursorMode?] = { val: None, }
   match base_entry {
     Some(be) => {
       apply_compiled_interactivity_list(
@@ -251,12 +278,16 @@ fn resolve_interactivity_entries(
         rtl,
         user_select,
         scroll,
+        touch_action,
+        pointer_events,
+        cursor,
       )
       if !window_active {
         match be.inactive_compiled {
           Some(ic) =>
             apply_compiled_interactivity_list(
-              ic, tw_ctx, rtl, user_select, scroll,
+              ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events,
+              cursor,
             )
           None => ()
         }
@@ -270,11 +301,16 @@ fn resolve_interactivity_entries(
     rtl,
     user_select,
     scroll,
+    touch_action,
+    pointer_events,
+    cursor,
   )
   if !window_active {
     match user_entry.inactive_compiled {
       Some(ic) =>
-        apply_compiled_interactivity_list(ic, tw_ctx, rtl, user_select, scroll)
+        apply_compiled_interactivity_list(
+          ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
+        )
       None => ()
     }
   }
@@ -284,7 +320,22 @@ fn resolve_interactivity_entries(
   } else {
     scroll.val
   }
-  (user_select.val, final_scroll)
+  let tab_index = match user_entry.tab_index {
+    Some(_) as ti => ti
+    None =>
+      match base_entry {
+        Some(be) => be.tab_index
+        None => None
+      }
+  }
+  {
+    user_select: user_select.val,
+    scroll: final_scroll,
+    touch_action: touch_action.val,
+    pointer_events: pointer_events.val,
+    cursor: cursor.val,
+    tab_index,
+  }
 }
 
 ///|

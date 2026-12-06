@@ -8,6 +8,7 @@ priv struct ParsedClassEntry {
   inactive_compiled : @Tailwind.CompiledClassList?
   appearance_hint : Int32 // 0 = none, 1 = appearance-none (Styled), 2 = appearance-auto (System)
   has_window_inactive : Bool
+  tab_index : Int32?
 }
 
 ///|
@@ -50,12 +51,7 @@ pub struct StyleEngine {
   priv parsed_cache : Map[String, ParsedClassEntry]
   priv resolved_cache : Map[
     CacheKey,
-    (
-      @Tailwind.ResolvedStyle,
-      @Tailwind.ClassProps,
-      UserSelectMode,
-      ScrollStyleSpec,
-    ),
+    (@Tailwind.ResolvedStyle, @Tailwind.ClassProps, InteractivityResolved),
   ]
   priv mut cache_hits : Int64
   priv mut cache_misses : Int64
@@ -127,6 +123,7 @@ fn StyleEngine::parse_entry(
   let mut has_normal = false
   let mut has_inactive = false
   let mut appearance_hint = 0
+  let mut tab_index : Int32? = None
   for raw_tok in class_str.split(" ") {
     let tok = raw_tok.trim()
     if tok.is_empty() {
@@ -137,20 +134,27 @@ fn StyleEngine::parse_entry(
     } else if tok == "appearance-auto" {
       appearance_hint = 2
     }
+    match parse_tab_index_utility(tok) {
+      Some(ti) => {
+        tab_index = Some(ti)
+        continue
+      }
+      None => ()
+    }
     if tok.has_prefix("window-inactive:") {
-      let rest = tok[16:].to_owned()
+      let rest = tok[16:]
       if !rest.is_empty() {
         if has_inactive {
           inactive_buf.write_char(' ')
         }
-        inactive_buf.write_string(rest)
+        inactive_buf.write_string(normalize_interactivity_token(rest))
         has_inactive = true
       }
     } else {
       if has_normal {
         normal_buf.write_char(' ')
       }
-      normal_buf.write_string(tok.to_owned())
+      normal_buf.write_string(normalize_interactivity_token(tok))
       has_normal = true
     }
   }
@@ -169,6 +173,7 @@ fn StyleEngine::parse_entry(
     inactive_compiled,
     appearance_hint,
     has_window_inactive: has_inactive,
+    tab_index,
   }
   if self.parsed_cache.length() >= 4096 {
     self.parsed_cache.clear()

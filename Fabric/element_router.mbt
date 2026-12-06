@@ -79,6 +79,7 @@ pub(all) struct FocusNodeRecord {
   id : Int32
   mut parent : Int32
   mut focusable : Bool
+  mut tab_index : Int32
   mut disabled : Bool
   mut hidden : Bool
   mut is_text_input : Bool
@@ -123,6 +124,7 @@ pub fn ElementDeliveryRouter::register_node(
     id,
     parent,
     focusable: is_input,
+    tab_index: 0,
     disabled: false,
     hidden: false,
     is_text_input: is_input,
@@ -146,11 +148,12 @@ pub fn ElementDeliveryRouter::set_node_parent(
 }
 
 ///|
-/// Update focusability, disabled, or hidden flags on node `id`.
+/// Update focusability, `tab_index`, disabled, or hidden flags on node `id`.
 pub fn ElementDeliveryRouter::set_node_focus_flags(
   self : ElementDeliveryRouter,
   id : Int32,
   focusable~ : Bool? = None,
+  tab_index~ : Int32? = None,
   disabled~ : Bool? = None,
   hidden~ : Bool? = None,
 ) -> Unit {
@@ -159,6 +162,10 @@ pub fn ElementDeliveryRouter::set_node_focus_flags(
     Some(rec) => {
       match focusable {
         Some(v) => rec.focusable = v
+        None => ()
+      }
+      match tab_index {
+        Some(v) => rec.tab_index = v
         None => ()
       }
       match disabled {
@@ -170,6 +177,22 @@ pub fn ElementDeliveryRouter::set_node_focus_flags(
         None => ()
       }
     }
+  }
+}
+
+///|
+/// Return `true` when node `id` can receive pointer or programmatic focus
+/// (including `tabindex = -1` nodes skipped by keyboard Tab traversal).
+pub fn ElementDeliveryRouter::is_focus_target(
+  self : ElementDeliveryRouter,
+  id : Int32,
+) -> Bool {
+  if id <= 1 {
+    return false
+  }
+  match self.focus_nodes.get(id) {
+    Some(rec) => rec.focusable && self.node_effectively_enabled(id)
+    None => false
   }
 }
 
