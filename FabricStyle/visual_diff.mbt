@@ -176,3 +176,275 @@ pub fn diff_visuals(
   }
   (patch, changed.val)
 }
+
+///|
+fn[T] patch_is_set(p : PatchVal[T]) -> Bool {
+  p is Set(_)
+}
+
+///|
+fn[T] prop_changed(p : PropOverride[T]) -> Bool {
+  !(p is Unchanged)
+}
+
+///|
+fn border_widths_of(
+  bs : @TailwindTokens.BorderSides?,
+) -> (Double, Double, Double, Double) {
+  match bs {
+    Some(b) => (b.top_width, b.right_width, b.bottom_width, b.left_width)
+    None => (0.0, 0.0, 0.0, 0.0)
+  }
+}
+
+///|
+fn system_layout_metrics_equal(
+  prev : SystemWidgetVisuals?,
+  next : SystemWidgetVisuals?,
+) -> Bool {
+  match (prev, next) {
+    (None, None) => true
+    (Some(p), Some(n)) =>
+      p.kind == n.kind &&
+      p.control_size == n.control_size &&
+      p.font_size == n.font_size &&
+      p.font_weight == n.font_weight &&
+      p.font_family == n.font_family
+    _ => false
+  }
+}
+
+///|
+/// Return `true` when every field in `self` is `Keep` (no visual or layout change).
+pub fn VisualPatch::is_empty(self : VisualPatch) -> Bool {
+  !patch_is_set(self.chrome_mode) &&
+  !patch_is_set(self.background) &&
+  !patch_is_set(self.border_sides) &&
+  !patch_is_set(self.corner_radii) &&
+  !patch_is_set(self.outline) &&
+  !patch_is_set(self.shadows) &&
+  !patch_is_set(self.gradient) &&
+  !patch_is_set(self.filter) &&
+  !patch_is_set(self.backdrop_filter) &&
+  !patch_is_set(self.opacity) &&
+  !patch_is_set(self.transform) &&
+  !patch_is_set(self.clips) &&
+  !patch_is_set(self.hidden) &&
+  !patch_is_set(self.cursor) &&
+  !patch_is_set(self.pointer_events) &&
+  !patch_is_set(self.user_select) &&
+  !patch_is_set(self.scroll) &&
+  !patch_is_set(self.touch_action) &&
+  !patch_is_set(self.tab_index) &&
+  !patch_is_set(self.text_color) &&
+  !patch_is_set(self.font_size) &&
+  !patch_is_set(self.font_weight) &&
+  !patch_is_set(self.font_family) &&
+  !patch_is_set(self.italic) &&
+  !patch_is_set(self.line_height) &&
+  !patch_is_set(self.letter_spacing) &&
+  !patch_is_set(self.text_align) &&
+  !patch_is_set(self.max_lines) &&
+  !patch_is_set(self.text_decoration) &&
+  !patch_is_set(self.placeholder_color) &&
+  !patch_is_set(self.system)
+}
+
+///|
+fn VisualPatch::affects_core_layout(self : VisualPatch) -> Bool {
+  patch_is_set(self.chrome_mode) ||
+  patch_is_set(self.clips) ||
+  patch_is_set(self.hidden) ||
+  patch_is_set(self.scroll) ||
+  patch_is_set(self.font_size) ||
+  patch_is_set(self.font_weight) ||
+  patch_is_set(self.font_family) ||
+  patch_is_set(self.italic) ||
+  patch_is_set(self.line_height) ||
+  patch_is_set(self.letter_spacing) ||
+  patch_is_set(self.max_lines)
+}
+
+///|
+/// Return `true` when `self` modifies any property that can affect Taffy box geometry,
+/// text measurement, overflow clipping, or native control intrinsic sizing.
+///
+/// Pure compositor/paint/interaction fields (`opacity`, `transform`, `background`,
+/// `gradient`, `corner_radii`, `outline`, `shadows`, `filter`, `backdrop_filter`,
+/// `cursor`, `pointer_events`, `user_select`, `touch_action`, `tab_index`,
+/// `text_color`, `text_align`, `text_decoration`, `placeholder_color`) return `false`.
+///
+/// Note: without `prev`, `border_sides` and `system` conservatively return `true`
+/// because they bundle layout metrics alongside paint colors. Call
+/// `affects_layout_from(prev)` when the previous `NodeVisuals` is available to
+/// distinguish border-color/style-only and native-tint-only updates.
+pub fn VisualPatch::affects_layout(self : VisualPatch) -> Bool {
+  self.affects_core_layout() ||
+  patch_is_set(self.border_sides) ||
+  patch_is_set(self.system)
+}
+
+///|
+/// Return `true` when `self` touches no layout-affecting properties and Taffy layout
+/// can be safely skipped (`!self.affects_layout()`).
+pub fn VisualPatch::is_visual_only(self : VisualPatch) -> Bool {
+  !self.affects_layout()
+}
+
+///|
+/// Context-aware version of `affects_layout` that compares `border_sides` widths and
+/// `system` widget metrics against `prev`, allowing pure `border_color`/`border_style`
+/// and native `tint_color`/`window_active`/`disabled` transitions to stay visual-only.
+pub fn VisualPatch::affects_layout_from(
+  self : VisualPatch,
+  prev : NodeVisuals?,
+) -> Bool {
+  if self.affects_core_layout() {
+    return true
+  }
+  match self.border_sides {
+    Set(next_bs) => {
+      let prev_bs = match prev {
+        Some(p) => p.view.border_sides
+        None => None
+      }
+      if border_widths_of(prev_bs) != border_widths_of(next_bs) {
+        return true
+      }
+    }
+    Keep => ()
+  }
+  match self.system {
+    Set(next_sys) => {
+      let prev_sys = match prev {
+        Some(p) => p.system
+        None => None
+      }
+      if !system_layout_metrics_equal(prev_sys, next_sys) {
+        return true
+      }
+    }
+    Keep => ()
+  }
+  false
+}
+
+///|
+/// Context-aware complement of `affects_layout_from(prev)`.
+pub fn VisualPatch::is_visual_only_from(
+  self : VisualPatch,
+  prev : NodeVisuals?,
+) -> Bool {
+  !self.affects_layout_from(prev)
+}
+
+///|
+/// Return `true` when every field in `self` is `Unchanged`.
+pub fn StylePatch::is_empty(self : StylePatch) -> Bool {
+  !self.affects_layout() &&
+  !prop_changed(self.background) &&
+  !prop_changed(self.text_color) &&
+  !prop_changed(self.border_color) &&
+  !prop_changed(self.corner_radius) &&
+  !prop_changed(self.opacity) &&
+  !prop_changed(self.transform) &&
+  !prop_changed(self.text_decoration) &&
+  !prop_changed(self.tint_color) &&
+  !prop_changed(self.cursor) &&
+  !prop_changed(self.pointer_events) &&
+  !prop_changed(self.user_select) &&
+  !prop_changed(self.touch_action) &&
+  !prop_changed(self.tab_index)
+}
+
+///|
+/// Return `true` when `self` overrides or unsets any geometry, padding, margin, flex,
+/// border-width, typography-metric, scroll, or native `control_size` property.
+pub fn StylePatch::affects_layout(self : StylePatch) -> Bool {
+  prop_changed(self.width) ||
+  prop_changed(self.height) ||
+  prop_changed(self.min_width) ||
+  prop_changed(self.max_width) ||
+  prop_changed(self.min_height) ||
+  prop_changed(self.max_height) ||
+  prop_changed(self.padding) ||
+  prop_changed(self.margin) ||
+  prop_changed(self.gap_row) ||
+  prop_changed(self.gap_col) ||
+  prop_changed(self.flex_direction) ||
+  prop_changed(self.flex_grow) ||
+  prop_changed(self.flex_shrink) ||
+  prop_changed(self.align_items) ||
+  prop_changed(self.justify_content) ||
+  prop_changed(self.flex_wrap) ||
+  prop_changed(self.border_width) ||
+  prop_changed(self.font_size) ||
+  prop_changed(self.font_weight) ||
+  prop_changed(self.font_family) ||
+  prop_changed(self.italic) ||
+  prop_changed(self.control_size) ||
+  prop_changed(self.scroll)
+}
+
+///|
+/// Return `true` when `self` only modifies compositor/paint/interaction properties
+/// and cannot change Taffy layout (`!self.affects_layout()`).
+pub fn StylePatch::is_visual_only(self : StylePatch) -> Bool {
+  !self.affects_layout()
+}
+
+///|
+/// Compare two `@Taffy.LayoutStyle` values for geometric equality, ignoring pure
+/// compositor/paint metadata (`opacity`, `has_transform`, `has_filter`, `z_index`,
+/// `border_style`, `border_color`).
+pub fn layout_geometry_equal(
+  a : @Taffy.LayoutStyle,
+  b : @Taffy.LayoutStyle,
+) -> Bool {
+  if a == b {
+    return true
+  }
+  let norm_a : @Taffy.LayoutStyle = {
+    ..a,
+    z_index: 0,
+    opacity: 1.0,
+    has_transform: false,
+    has_filter: false,
+    border_style: @Taffy.BorderStyle::Solid,
+    border_color: 0U,
+  }
+  let norm_b : @Taffy.LayoutStyle = {
+    ..b,
+    z_index: 0,
+    opacity: 1.0,
+    has_transform: false,
+    has_filter: false,
+    border_style: @Taffy.BorderStyle::Solid,
+    border_color: 0U,
+  }
+  norm_a == norm_b
+}
+
+///|
+/// Return `true` when transitioning a node from `prev` to `next` affects only
+/// compositor/paint/interaction visuals so Taffy layout recomputation can be skipped.
+pub fn ResolvedNodeStyle::is_visual_only_update(
+  prev : ResolvedNodeStyle,
+  next : ResolvedNodeStyle,
+) -> Bool {
+  if !layout_geometry_equal(prev.layout, next.layout) {
+    return false
+  }
+  if prev.class_props.space_x != next.class_props.space_x ||
+    prev.class_props.space_y != next.class_props.space_y {
+    return false
+  }
+  if prev.visuals.uses_intrinsic_measure != next.visuals.uses_intrinsic_measure {
+    return false
+  }
+  if prev.child_inherited.custom_props != next.child_inherited.custom_props {
+    return false
+  }
+  let (vpatch, _) = diff_visuals(Some(prev.visuals), next.visuals)
+  !vpatch.affects_layout_from(Some(prev.visuals))
+}

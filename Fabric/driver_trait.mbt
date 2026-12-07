@@ -3,7 +3,7 @@
 /// native widget measurement fallback (`default_measure_native_widget`).
 
 ///|
-/// Minimal 14-method platform driver contract (plus 4 defaulted helpers).
+/// Minimal 14-method platform driver contract (plus 6 defaulted helpers).
 /// Every `opraying/{objc2,jni,win32,linux,js}` backend implements ONLY this
 /// thin surface (~300-600 LOC); all scroll inertia, virtual list recycling,
 /// nav transitions, overlay focus-trap/z-order, keymap routing, element
@@ -13,6 +13,8 @@ pub(open) trait ToolkitDriver {
   fn create_node(Self, id : Int32, kind : ViewKind) -> Unit
   fn mount_node(Self, parent : Int32, child : Int32, before : Int32) -> Unit
   fn unmount_node(Self, id : Int32, destroy : Bool) -> Unit
+  fn recycle_node(Self, id : Int32, kind : ViewKind) -> Bool = _
+  fn reuse_recycled_node(Self, id : Int32, kind : ViewKind) -> Bool = _
   fn patch_node_props(Self, id : Int32, patch : ViewPropsPatch) -> Unit
   fn apply_layout_and_transform(
     Self,
@@ -185,5 +187,15 @@ impl ToolkitDriver with fn schedule_text_measure_async(
   _items,
   _on_complete,
 ) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn recycle_node(_self, _id, _kind) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn reuse_recycled_node(_self, _id, _kind) {
   false
 }

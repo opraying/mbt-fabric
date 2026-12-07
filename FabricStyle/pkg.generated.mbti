@@ -21,6 +21,8 @@ pub fn diff_visuals(NodeVisuals?, NodeVisuals) -> (VisualPatch, Bool)
 
 pub fn dim_color_inactive(@TailwindTokens.RgbaColor) -> @TailwindTokens.RgbaColor
 
+pub fn layout_geometry_equal(@Taffy.LayoutStyle, @Taffy.LayoutStyle) -> Bool
+
 pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : ControlSize, text? : StringView, options? : ArrayView[String], max_width? : Double) -> @Taffy.Size
 
 pub fn merge_classes(StringView, StringView) -> String
@@ -160,6 +162,7 @@ pub(all) struct ResolvedNodeStyle {
   deps : UInt32
   has_window_inactive : Bool
 }
+pub fn ResolvedNodeStyle::is_visual_only_update(Self, Self) -> Bool
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum ScrollBehaviorMode {
@@ -308,7 +311,10 @@ pub(all) struct StylePatch {
   touch_action : PropOverride[TouchActionSpec]
   tab_index : PropOverride[Int32]
 }
+pub fn StylePatch::affects_layout(Self) -> Bool
 pub fn StylePatch::empty() -> Self
+pub fn StylePatch::is_empty(Self) -> Bool
+pub fn StylePatch::is_visual_only(Self) -> Bool
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum SystemButtonBezel {
@@ -500,6 +506,11 @@ pub(all) struct VisualPatch {
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
   system : PatchVal[SystemWidgetVisuals?]
 }
+pub fn VisualPatch::affects_layout(Self) -> Bool
+pub fn VisualPatch::affects_layout_from(Self, NodeVisuals?) -> Bool
+pub fn VisualPatch::is_empty(Self) -> Bool
+pub fn VisualPatch::is_visual_only(Self) -> Bool
+pub fn VisualPatch::is_visual_only_from(Self, NodeVisuals?) -> Bool
 
 // Type aliases
 

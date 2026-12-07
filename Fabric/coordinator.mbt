@@ -101,6 +101,26 @@ pub fn[D : ToolkitDriver] FabricCoordinator::create_node(
 }
 
 ///|
+/// Allocate or reuse a pooled driver view for node `id` of `kind`.
+/// Attempts `ToolkitDriver::reuse_recycled_node(id, kind)` first and falls back to
+/// `ToolkitDriver::create_node(id, kind)` when the driver returns `false`.
+/// Returns `true` if a recycled native view was reused, `false` if freshly created.
+pub fn[D : ToolkitDriver] FabricCoordinator::create_or_reuse_node(
+  self : FabricCoordinator[D],
+  id : Int32,
+  kind : ViewKind,
+) -> Bool {
+  self.node_kinds.set(id, kind)
+  self.elements.register_node(id, 0, kind)
+  if self.driver.reuse_recycled_node(id, kind) {
+    true
+  } else {
+    self.driver.create_node(id, kind)
+    false
+  }
+}
+
+///|
 /// Mount `child` under `parent` before sibling `before` (`-1` appends).
 pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(
   self : FabricCoordinator[D],
@@ -142,6 +162,23 @@ pub fn[D : ToolkitDriver] FabricCoordinator::remove_node(
 }
 
 ///|
+fn[D] FabricCoordinator::detach_node_state(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> Unit {
+  self.node_parents.remove(id)
+  self.node_kinds.remove(id)
+  self.node_transforms.remove(id)
+  self.node_opacities.remove(id)
+  self.last_layout_emitted.remove(id)
+  self.keymap.remove_node(id)
+  self.elements.remove_node(id)
+  self.ax.remove_node(id)
+  self.scrolls.remove_node(id)
+  self.nav.overlays.retain(o => o.id != id)
+}
+
+///|
 /// Unmount and permanently destroy node `id` across all parity subsystems.
 pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(
   self : FabricCoordinator[D],
@@ -156,18 +193,33 @@ pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(
     scale_out,
     self.driver,
   )
-  self.node_parents.remove(id)
-  self.node_kinds.remove(id)
-  self.node_transforms.remove(id)
-  self.node_opacities.remove(id)
-  self.last_layout_emitted.remove(id)
-  self.keymap.remove_node(id)
-  self.elements.remove_node(id)
-  self.ax.remove_node(id)
-  self.scrolls.remove_node(id)
-  self.nav.overlays.retain(o => o.id != id)
+  self.detach_node_state(id)
   if !deferred {
     self.driver.unmount_node(id, true)
+  }
+}
+
+///|
+/// Detach node `id` from all parity subsystems and offer its native view to
+/// `ToolkitDriver::recycle_node(id, kind)` for pooling.
+/// Falls back to `ToolkitDriver::unmount_node(id, true)` when the driver declines
+/// recycling (returning `false`). Returns `true` when the driver accepted and
+/// recycled the node.
+pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> Bool {
+  let kind = self.node_kinds.get(id).unwrap_or(View)
+  let deferred = self.nav.on_removing(id, true, false, false, self.driver)
+  self.detach_node_state(id)
+  if deferred {
+    return false
+  }
+  if self.driver.recycle_node(id, kind) {
+    true
+  } else {
+    self.driver.unmount_node(id, true)
+    false
   }
 }
 

@@ -10,11 +10,19 @@ import {
 }
 
 // Values
+pub const BUDGET_120HZ_US : Int64 = 4000
+
+pub const BUDGET_60HZ_US : Int64 = 8000
+
 pub const DEFAULT_ASYNC_CHUNK_SIZE : Int32 = 128
 
 pub const DEFAULT_EST_COST_PER_CHAR_MS : Double = 0.0001
 
 pub const DEFAULT_EST_COST_PER_ITEM_MS : Double = 0.015
+
+pub const DEFAULT_FRAME_PROFILE_CAPACITY : Int32 = 120
+
+pub const DEFAULT_POOL_MAX_PER_KIND : Int32 = 32
 
 pub const DEFAULT_RELAYOUT_EPSILON : Double = 0.5
 
@@ -419,6 +427,7 @@ pub struct FabricCoordinator[D] {
 }
 pub fn[D : ToolkitDriver] FabricCoordinator::close_overlay(Self[D], Int32, reason? : OpenChangeReason) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::create_node(Self[D], Int32, ViewKind) -> Unit
+pub fn[D : ToolkitDriver] FabricCoordinator::create_or_reuse_node(Self[D], Int32, ViewKind) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(Self[D], Int32, animate_leave? : Bool, scale_out? : Bool) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::flush_pending_inputs(Self[D], Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(Self[D], Int32, Int32, before? : Int32) -> Unit
@@ -428,6 +437,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::patch_props(Self[D], Int32, ViewPro
 pub fn[D : ToolkitDriver] FabricCoordinator::platform_kind(Self[D]) -> PlatformKind
 pub fn[D] FabricCoordinator::push_guest_event(Self[D], GuestEvent) -> Unit
 pub fn[D] FabricCoordinator::push_input(Self[D], HostInputEvent) -> Unit
+pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(Self[D], Int32) -> Bool
 pub fn[D] FabricCoordinator::register_list(Self[D], VirtualListState) -> Unit
 pub fn[D] FabricCoordinator::register_scroll(Self[D], ScrollViewState) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::remove_node(Self[D], Int32, animate_leave? : Bool, scale_out? : Bool) -> Unit
@@ -569,6 +579,60 @@ pub(all) struct FocusNodeRecord {
   mut hidden : Bool
   mut is_text_input : Bool
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameProfileSummary {
+  sample_count : Int32
+  total_frames : Int64
+  p50_us : Int64
+  p95_us : Int64
+  p99_us : Int64
+  max_us : Int64
+  avg_total_us : Double
+  avg_input_us : Double
+  avg_reconcile_us : Double
+  avg_style_us : Double
+  avg_layout_us : Double
+  avg_commit_us : Double
+  layout_skip_rate : Double
+  layout_skipped_frames : Int32
+  budget_60hz_rate : Double
+  budget_120hz_rate : Double
+  total_nodes_patched : Int64
+  total_nodes_created : Int64
+  total_nodes_recycled : Int64
+}
+pub fn FrameProfileSummary::empty() -> Self
+
+pub struct FrameProfiler {
+  // private fields
+}
+pub fn FrameProfiler::capacity(Self) -> Int32
+pub fn FrameProfiler::latest(Self) -> FrameSample?
+pub fn FrameProfiler::len(Self) -> Int32
+pub fn FrameProfiler::new(capacity? : Int32) -> Self
+pub fn FrameProfiler::record(Self, input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32) -> Unit
+pub fn FrameProfiler::record_sample(Self, FrameSample) -> Unit
+pub fn FrameProfiler::reset(Self) -> Unit
+pub fn FrameProfiler::sample_at(Self, Int32) -> FrameSample?
+pub fn FrameProfiler::summary(Self) -> FrameProfileSummary
+pub fn FrameProfiler::total_frames(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameSample {
+  input_us : Int64
+  reconcile_us : Int64
+  style_us : Int64
+  layout_us : Int64
+  commit_us : Int64
+  total_us : Int64
+  layout_skipped : Bool
+  nodes_patched : Int32
+  nodes_created : Int32
+  nodes_recycled : Int32
+}
+pub fn FrameSample::new(input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32) -> Self
+pub fn FrameSample::zero() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GeometryDiffReport {
@@ -984,6 +1048,12 @@ pub fn Rect::new(x? : Double, y? : Double, w? : Double, h? : Double) -> Self
 pub fn Rect::zero() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RecyclePolicy {
+  Lifo
+  Lru
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ScreenAnimation {
   Default
   Fade
@@ -1178,6 +1248,15 @@ pub(all) enum ViewKind {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ViewPoolStats {
+  hits : Int64
+  misses : Int64
+  evictions : Int64
+  pooled : Int32
+  hit_rate : Double
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ViewPropsPatch {
   text : String?
   text_spans : Array[TextSpanPatch]?
@@ -1235,9 +1314,32 @@ pub(all) struct ViewPropsPatch {
   native_control_size : Int32?
   native_tint : ColorRGBA?
 }
+pub fn ViewPropsPatch::affects_layout(Self) -> Bool
 pub fn ViewPropsPatch::diff_from(Self, Self) -> (Self, Bool)
 pub fn ViewPropsPatch::empty() -> Self
+pub fn ViewPropsPatch::is_empty(Self) -> Bool
+pub fn ViewPropsPatch::is_visual_only(Self) -> Bool
 pub fn ViewPropsPatch::merge(Self, Self) -> Self
+
+pub struct ViewRecyclePool {
+  // private fields
+}
+pub fn ViewRecyclePool::acquire(Self, ViewKind) -> Int32?
+pub fn ViewRecyclePool::drain_all(Self) -> Array[(ViewKind, Int32)]
+pub fn ViewRecyclePool::drain_kind(Self, ViewKind) -> Array[Int32]
+pub fn ViewRecyclePool::evictions(Self) -> Int64
+pub fn ViewRecyclePool::hit_rate(Self) -> Double
+pub fn ViewRecyclePool::hits(Self) -> Int64
+pub fn ViewRecyclePool::max_per_kind(Self, ViewKind) -> Int32
+pub fn ViewRecyclePool::misses(Self) -> Int64
+pub fn ViewRecyclePool::new(max_per_kind? : Int32, policy? : RecyclePolicy) -> Self
+pub fn ViewRecyclePool::policy(Self) -> RecyclePolicy
+pub fn ViewRecyclePool::pooled_count(Self, kind? : ViewKind) -> Int32
+pub fn ViewRecyclePool::recycle(Self, ViewKind, Int32) -> Int32?
+pub fn ViewRecyclePool::remove(Self, ViewKind, Int32) -> Bool
+pub fn ViewRecyclePool::reset_stats(Self) -> Unit
+pub fn ViewRecyclePool::set_max_for_kind(Self, ViewKind, Int32) -> Array[Int32]
+pub fn ViewRecyclePool::stats(Self) -> ViewPoolStats
 
 pub(all) struct VirtualListState {
   list_id : Int32
@@ -1306,6 +1408,8 @@ pub(open) trait ToolkitDriver {
   fn create_node(Self, Int32, ViewKind) -> Unit
   fn mount_node(Self, Int32, Int32, Int32) -> Unit
   fn unmount_node(Self, Int32, Bool) -> Unit
+  fn recycle_node(Self, Int32, ViewKind) -> Bool = _
+  fn reuse_recycled_node(Self, Int32, ViewKind) -> Bool = _
   fn patch_node_props(Self, Int32, ViewPropsPatch) -> Unit
   fn apply_layout_and_transform(Self, Int32, Rect, Transform2D, Double) -> Unit
   fn measure_text(Self, String, Double, Int32, Double) -> (Double, Double)

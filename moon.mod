@@ -3,7 +3,7 @@
 
 name = "opraying/fabric"
 
-version = "0.4.5"
+version = "0.4.6"
 
 repository = "https://github.com/opraying/mbt-fabric"
 
