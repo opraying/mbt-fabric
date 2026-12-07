@@ -9,6 +9,7 @@ priv struct NodeTransition {
   duration_ms : Double
   delay_ms : Double
   spring : (Double, Double, Double)?
+  timing : TimingFn
   animate_colors : Bool
   animate_opacity : Bool
   animate_transform : Bool
@@ -110,6 +111,7 @@ fn eval_transition_progress(
   delay_ms : Double,
   duration_ms : Double,
   spring : (Double, Double, Double)?,
+  timing : TimingFn,
 ) -> (Double, Bool) {
   let active_ms = elapsed_ms - delay_ms
   if active_ms <= 0.0 {
@@ -121,23 +123,12 @@ fn eval_transition_progress(
       let k = if stiffness > 0.1 { stiffness } else { 180.0 }
       let c = if damping > 0.1 { damping } else { 20.0 }
       let t_sec = active_ms / 1000.0
-      let omega0 = (k / m).sqrt()
-      let zeta = c / (2.0 * (k * m).sqrt())
-      let val = if zeta < 1.0 {
-        let wd = omega0 * (1.0 - zeta * zeta).sqrt()
-        let decay = @math.exp(-zeta * omega0 * t_sec)
-        1.0 -
-        decay *
-        (@math.cos(wd * t_sec) + zeta * omega0 / wd * @math.sin(wd * t_sec))
-      } else {
-        let decay = @math.exp(-omega0 * t_sec)
-        1.0 - decay * (1.0 + omega0 * t_sec)
-      }
-      let settled = t_sec >= 1.5 || (t_sec >= 0.05 && (1.0 - val).abs() < 0.002)
-      if settled {
+      // Closed form in all three damping regimes; the settle time bounds an
+      // over-damped tail that the old 1.5 s cap used to cut mid-flight.
+      if t_sec >= spring_settle_sec(k, c, m) {
         (1.0, true)
       } else {
-        (val, false)
+        (spring_progress(k, c, m, t_sec), false)
       }
     }
     None => {
@@ -145,10 +136,7 @@ fn eval_transition_progress(
       if active_ms >= dur {
         (1.0, true)
       } else {
-        let x = active_ms / dur
-        // Smooth cubic ease-out: 1 - (1 - x)^3
-        let inv = 1.0 - x
-        (1.0 - inv * inv * inv, false)
+        (timing.eval(active_ms / dur), false)
       }
     }
   }
@@ -277,6 +265,7 @@ pub fn TransitionTracker::sync_target(
       0.0
     },
     spring: spec.spring,
+    timing: TimingFn::parse(target.transition_timing),
     animate_colors: anim_colors,
     animate_opacity: anim_opacity,
     animate_transform: anim_transform,
@@ -315,6 +304,7 @@ pub fn TransitionTracker::step(
       tr.delay_ms,
       tr.duration_ms,
       tr.spring,
+      tr.timing,
     )
     let next_vis = if done {
       finished.push(id)

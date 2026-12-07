@@ -335,6 +335,8 @@ pub(all) struct NodeVisuals {
   system : SystemWidgetVisuals?
   transition : @TailwindTokens.TransitionSpec?
   transition_property : String?
+  /// CSS timing function from `ease-*` (`linear`, `cubic-bezier(...)`); `None` uses the engine default.
+  transition_timing : String?
   uses_intrinsic_measure : Bool
 }
 
@@ -348,6 +350,7 @@ pub fn NodeVisuals::default() -> NodeVisuals {
     system: None,
     transition: None,
     transition_property: None,
+    transition_timing: None,
     uses_intrinsic_measure: false,
   }
 }

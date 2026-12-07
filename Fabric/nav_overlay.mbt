@@ -107,6 +107,109 @@ pub fn nav_pop_offsets(width : Double, e : Double) -> (Double, Double) {
 }
 
 ///|
+/// Porter-Duff constant optical dimming compensation for stacked modal overlays:
+/// when an upper overlay with `overlay_alpha` fades in/out at `progress` in `[0, 1]`,
+/// returns the alpha for the lower underlay so combined opacity stays equal to `target`.
+pub fn compute_underlay_dim_alpha(
+  target : Double,
+  overlay_alpha : Double,
+  progress : Double,
+) -> Double {
+  let t = if target < 0.0 { 0.0 } else if target > 1.0 { 1.0 } else { target }
+  let oa = if overlay_alpha < 0.0 {
+    0.0
+  } else if overlay_alpha > 1.0 {
+    1.0
+  } else {
+    overlay_alpha
+  }
+  let p = if progress < 0.0 {
+    0.0
+  } else if progress > 1.0 {
+    1.0
+  } else {
+    progress
+  }
+  let denom = 1.0 - oa * p
+  if denom <= 1.0e-6 {
+    return 0.0
+  }
+  let raw = 1.0 - (1.0 - t) / denom
+  if raw < 0.0 {
+    0.0
+  } else if raw > 1.0 {
+    1.0
+  } else {
+    raw
+  }
+}
+
+///|
+/// Double-check outside-click dismissal guard for modals/popovers:
+/// requires pointer-down outside (non-Ctrl), pointer-up still outside, and no window
+/// movement between down and up (preventing accidental dismiss on drag-out or window drag).
+pub struct ModalOutsidePressGuard {
+  priv mut pressed_outside : Bool
+  priv mut down_window_x : Double
+  priv mut down_window_y : Double
+}
+
+///|
+/// Create a fresh `ModalOutsidePressGuard` in the idle state.
+pub fn ModalOutsidePressGuard::new() -> ModalOutsidePressGuard {
+  { pressed_outside: false, down_window_x: 0.0, down_window_y: 0.0, }
+}
+
+///|
+/// Return `true` if a qualifying outside pointer-down is currently armed.
+pub fn ModalOutsidePressGuard::is_armed(self : ModalOutsidePressGuard) -> Bool {
+  self.pressed_outside
+}
+
+///|
+/// Record a pointer-down event with whether it landed `inside_modal`, the current
+/// window origin `(window_x, window_y)`, and whether `ctrl_click` was held.
+pub fn ModalOutsidePressGuard::on_pointer_down(
+  self : ModalOutsidePressGuard,
+  inside_modal : Bool,
+  window_x~ : Double = 0.0,
+  window_y~ : Double = 0.0,
+  ctrl_click~ : Bool = false,
+) -> Unit {
+  if !inside_modal && !ctrl_click {
+    self.pressed_outside = true
+    self.down_window_x = window_x
+    self.down_window_y = window_y
+  } else {
+    self.pressed_outside = false
+  }
+}
+
+///|
+/// Record a pointer-up event and return `true` if and only if the modal should dismiss.
+/// Always disarms the guard.
+pub fn ModalOutsidePressGuard::on_pointer_up(
+  self : ModalOutsidePressGuard,
+  inside_modal : Bool,
+  window_x~ : Double = 0.0,
+  window_y~ : Double = 0.0,
+) -> Bool {
+  let armed = self.pressed_outside
+  self.pressed_outside = false
+  if !armed || inside_modal {
+    return false
+  }
+  (window_x - self.down_window_x).abs() <= 1.0e-3 &&
+  (window_y - self.down_window_y).abs() <= 1.0e-3
+}
+
+///|
+/// Disarm any pending outside-press state (e.g. on pointer cancel or focus loss).
+pub fn ModalOutsidePressGuard::reset(self : ModalOutsidePressGuard) -> Unit {
+  self.pressed_outside = false
+}
+
+///|
 priv enum NavLeaveSource {
   LeaveView(Int32)
   LeaveSnapshot(Int32)

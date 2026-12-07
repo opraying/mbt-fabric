@@ -93,14 +93,62 @@ pub(all) struct IngestReport {
 }
 
 ///|
+/// Maximum number of historical wrap widths learned per text template (FIFO).
+pub const MAX_LEARNED_WIDTHS : Int32 = 3
+
+///|
+/// Number of viewports ahead of scroll direction to prewarm in background shaping.
+pub const PREWARM_VIEWPORTS_AHEAD : Double = 4.0
+
+///|
+/// Number of viewports behind scroll direction to keep prewarmed.
+pub const PREWARM_VIEWPORTS_BEHIND : Double = 3.0
+
+///|
+/// Compute the `[start_y, end_y]` prewarm range for a viewport at
+/// `[viewport_top, viewport_top + viewport_height]` using ahead-4 / behind-3
+/// viewport windowing along the active scroll direction.
+pub fn prewarm_viewport_window(
+  viewport_top : Double,
+  viewport_height : Double,
+  scrolling_down~ : Bool = true,
+  total_height? : Double,
+) -> (Double, Double) {
+  let h = if viewport_height > 0.0 { viewport_height } else { 0.0 }
+  let (ahead, behind) = if scrolling_down {
+    (PREWARM_VIEWPORTS_AHEAD, PREWARM_VIEWPORTS_BEHIND)
+  } else {
+    (PREWARM_VIEWPORTS_BEHIND, PREWARM_VIEWPORTS_AHEAD)
+  }
+  let raw_start = viewport_top - behind * h
+  let raw_end = viewport_top + h + ahead * h
+  let start = if raw_start < 0.0 { 0.0 } else { raw_start }
+  let end_clamped = match total_height {
+    Some(th) => {
+      let cap = if th < 0.0 { 0.0 } else { th }
+      if raw_end > cap {
+        cap
+      } else {
+        raw_end
+      }
+    }
+    None => if raw_end < start { start } else { raw_end }
+  }
+  let final_end = if end_clamped < start { start } else { end_clamped }
+  (start, final_end)
+}
+
+///|
 /// Budget-aware queue partitioning Frame-1 sync shaping vs deferred async chunks
-/// across epochs.
+/// across epochs, with per-template learned wrap widths and generation invalidation.
 pub struct AsyncTextPrewarmQueue {
   priv policy : TextPrewarmPolicy
   priv mut epoch : UInt64
+  priv mut generation : UInt64
   priv mut pending : Array[TextMeasureRequest]
   priv mut cursor : Int32
   priv cached : Map[String, (Double, Double)]
+  priv learned_widths : Map[String, Array[Double]]
 }
 
 ///|
@@ -108,7 +156,15 @@ pub struct AsyncTextPrewarmQueue {
 pub fn AsyncTextPrewarmQueue::new(
   policy~ : TextPrewarmPolicy = TextPrewarmPolicy::default(),
 ) -> AsyncTextPrewarmQueue {
-  { policy, epoch: 1UL, pending: [], cursor: 0, cached: Map([]), }
+  {
+    policy,
+    epoch: 1UL,
+    generation: 1UL,
+    pending: [],
+    cursor: 0,
+    cached: Map([]),
+    learned_widths: Map([]),
+  }
 }
 
 ///|
@@ -123,6 +179,89 @@ pub fn AsyncTextPrewarmQueue::current_epoch(
   self : AsyncTextPrewarmQueue,
 ) -> UInt64 {
   self.epoch
+}
+
+///|
+/// Return the current invalidation generation token (incremented on font/locale/layout invalidation).
+pub fn AsyncTextPrewarmQueue::generation(
+  self : AsyncTextPrewarmQueue,
+) -> UInt64 {
+  self.generation
+}
+
+///|
+/// Check whether a captured worker `gen` token still matches the active generation.
+pub fn AsyncTextPrewarmQueue::is_generation_current(
+  self : AsyncTextPrewarmQueue,
+  gen : UInt64,
+) -> Bool {
+  gen == self.generation
+}
+
+///|
+/// Increment the invalidation generation token, advance the epoch (dropping pending chunks),
+/// and optionally clear cached boxes and learned wrap widths.
+pub fn AsyncTextPrewarmQueue::bump_generation(
+  self : AsyncTextPrewarmQueue,
+  clear_cache~ : Bool = true,
+  clear_learned~ : Bool = false,
+) -> UInt64 {
+  self.generation += 1UL
+  ignore(self.bump_epoch(clear_cache~))
+  if clear_learned {
+    self.learned_widths.clear()
+  }
+  self.generation
+}
+
+///|
+/// Record an observed wrap width for `template_id` into a FIFO ring capped at `MAX_LEARNED_WIDTHS` (3).
+/// Ignores non-positive widths and near-duplicate entries within `0.5px`.
+pub fn AsyncTextPrewarmQueue::learn_width(
+  self : AsyncTextPrewarmQueue,
+  template_id : String,
+  width : Double,
+) -> Unit {
+  if width <= 0.0 {
+    return
+  }
+  let widths = match self.learned_widths.get(template_id) {
+    Some(arr) => arr
+    None => {
+      let arr : Array[Double] = []
+      self.learned_widths.set(template_id, arr)
+      arr
+    }
+  }
+  for existing in widths {
+    if (existing - width).abs() <= 0.5 {
+      return
+    }
+  }
+  widths.push(width)
+  while widths.length() > MAX_LEARNED_WIDTHS {
+    ignore(widths.remove(0))
+  }
+}
+
+///|
+/// Return a copy of the learned historical wrap widths for `template_id` (at most 3, oldest first).
+pub fn AsyncTextPrewarmQueue::learned_widths_for(
+  self : AsyncTextPrewarmQueue,
+  template_id : String,
+) -> Array[Double] {
+  match self.learned_widths.get(template_id) {
+    Some(arr) => arr.copy()
+    None => []
+  }
+}
+
+///|
+/// Clear all per-template learned wrap widths.
+pub fn AsyncTextPrewarmQueue::forget_learned_widths(
+  self : AsyncTextPrewarmQueue,
+) -> Unit {
+  self.learned_widths.clear()
 }
 
 ///|

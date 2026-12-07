@@ -46,6 +46,7 @@ pub(all) struct FrameSample {
   nodes_patched : Int32
   nodes_created : Int32
   nodes_recycled : Int32
+  main_instructions : UInt64
 }
 
 ///|
@@ -62,6 +63,7 @@ pub fn FrameSample::zero() -> FrameSample {
     nodes_patched: 0,
     nodes_created: 0,
     nodes_recycled: 0,
+    main_instructions: 0UL,
   }
 }
 
@@ -79,6 +81,7 @@ pub fn FrameSample::new(
   nodes_patched~ : Int32 = 0,
   nodes_created~ : Int32 = 0,
   nodes_recycled~ : Int32 = 0,
+  main_instructions~ : UInt64 = 0UL,
 ) -> FrameSample {
   let inp = clamp_nonneg_i64(input_us)
   let rec = clamp_nonneg_i64(reconcile_us)
@@ -100,6 +103,7 @@ pub fn FrameSample::new(
     nodes_patched: clamp_nonneg_i32(nodes_patched),
     nodes_created: clamp_nonneg_i32(nodes_created),
     nodes_recycled: clamp_nonneg_i32(nodes_recycled),
+    main_instructions,
   }
 }
 
@@ -127,6 +131,8 @@ pub(all) struct FrameProfileSummary {
   total_nodes_patched : Int64
   total_nodes_created : Int64
   total_nodes_recycled : Int64
+  total_main_instructions : UInt64
+  avg_main_instructions : Double
 }
 
 ///|
@@ -152,6 +158,8 @@ pub fn FrameProfileSummary::empty() -> FrameProfileSummary {
     total_nodes_patched: 0L,
     total_nodes_created: 0L,
     total_nodes_recycled: 0L,
+    total_main_instructions: 0UL,
+    avg_main_instructions: 0.0,
   }
 }
 
@@ -174,6 +182,7 @@ pub struct FrameProfiler {
   priv nodes_patched : FixedArray[Int32]
   priv nodes_created : FixedArray[Int32]
   priv nodes_recycled : FixedArray[Int32]
+  priv main_instructions : FixedArray[UInt64]
   priv scratch : FixedArray[Int64]
 }
 
@@ -199,6 +208,7 @@ pub fn FrameProfiler::new(
     nodes_patched: FixedArray::make(cap, 0),
     nodes_created: FixedArray::make(cap, 0),
     nodes_recycled: FixedArray::make(cap, 0),
+    main_instructions: FixedArray::make(cap, 0UL),
     scratch: FixedArray::make(cap, 0L),
   }
 }
@@ -236,6 +246,7 @@ pub fn FrameProfiler::record(
   nodes_patched~ : Int32 = 0,
   nodes_created~ : Int32 = 0,
   nodes_recycled~ : Int32 = 0,
+  main_instructions~ : UInt64 = 0UL,
 ) -> Unit {
   let inp = clamp_nonneg_i64(input_us)
   let rec = clamp_nonneg_i64(reconcile_us)
@@ -257,6 +268,7 @@ pub fn FrameProfiler::record(
   self.nodes_patched[idx] = clamp_nonneg_i32(nodes_patched)
   self.nodes_created[idx] = clamp_nonneg_i32(nodes_created)
   self.nodes_recycled[idx] = clamp_nonneg_i32(nodes_recycled)
+  self.main_instructions[idx] = main_instructions
   let next_idx = idx + 1
   self.write_idx = if next_idx >= self.cap { 0 } else { next_idx }
   if self.count < self.cap {
@@ -283,6 +295,7 @@ pub fn FrameProfiler::record_sample(
     nodes_patched=sample.nodes_patched,
     nodes_created=sample.nodes_created,
     nodes_recycled=sample.nodes_recycled,
+    main_instructions=sample.main_instructions,
   )
 }
 
@@ -299,6 +312,7 @@ fn FrameProfiler::read_slot(self : FrameProfiler, slot : Int32) -> FrameSample {
     nodes_patched: self.nodes_patched[slot],
     nodes_created: self.nodes_created[slot],
     nodes_recycled: self.nodes_recycled[slot],
+    main_instructions: self.main_instructions[slot],
   }
 }
 
@@ -430,6 +444,7 @@ pub fn FrameProfiler::summary(self : FrameProfiler) -> FrameProfileSummary {
   let mut sum_patched = 0L
   let mut sum_created = 0L
   let mut sum_recycled = 0L
+  let mut sum_instructions = 0UL
   for i in 0..<n {
     let tot = self.total_us[i]
     self.scratch[i] = tot
@@ -451,6 +466,7 @@ pub fn FrameProfiler::summary(self : FrameProfiler) -> FrameProfileSummary {
     sum_patched += self.nodes_patched[i].to_int64()
     sum_created += self.nodes_created[i].to_int64()
     sum_recycled += self.nodes_recycled[i].to_int64()
+    sum_instructions += self.main_instructions[i]
   }
   sort_i64_prefix(self.scratch, n)
   let inv = 1.0 / n.to_double()
@@ -474,5 +490,7 @@ pub fn FrameProfiler::summary(self : FrameProfiler) -> FrameProfileSummary {
     total_nodes_patched: sum_patched,
     total_nodes_created: sum_created,
     total_nodes_recycled: sum_recycled,
+    total_main_instructions: sum_instructions,
+    avg_main_instructions: sum_instructions.to_double() * inv,
   }
 }

@@ -17,6 +17,8 @@ pub const TW_DEP_SAFE_AREA : UInt32 = 8192
 
 pub fn can_elide_view(NodeVisuals, has_events? : Bool, tracked_states? : UInt32) -> Bool
 
+pub fn cubic_bezier_progress(Double, Double, Double, Double, Double) -> Double
+
 pub fn diff_visuals(NodeVisuals?, NodeVisuals) -> (VisualPatch, Bool)
 
 pub fn dim_color_inactive(@TailwindTokens.RgbaColor) -> @TailwindTokens.RgbaColor
@@ -28,6 +30,10 @@ pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : 
 pub fn merge_classes(StringView, StringView) -> String
 
 pub fn resolve_system_chrome(SystemChromeSpec, Double?, @TailwindTokens.RgbaColor?, String?, TextVisuals, Bool, Bool, explicit_tint? : @TailwindTokens.RgbaColor, explicit_control_size? : ControlSize) -> SystemWidgetVisuals
+
+pub fn spring_progress(Double, Double, Double, Double, velocity? : Double) -> Double
+
+pub fn spring_settle_sec(Double, Double, Double, epsilon? : Double) -> Double
 
 pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_patch? : StylePatch, default_row? : Bool, rtl? : Bool, viewport_w? : Double, viewport_h? : Double, parent_space_x? : Double, parent_space_y? : Double, safe_area? : (Double, Double, Double, Double)) -> @Taffy.LayoutStyle
 
@@ -112,6 +118,7 @@ pub(all) struct NodeVisuals {
   system : SystemWidgetVisuals?
   transition : @TailwindTokens.TransitionSpec?
   transition_property : String?
+  transition_timing : String?
   uses_intrinsic_measure : Bool
 }
 pub fn NodeVisuals::default() -> Self
@@ -391,6 +398,15 @@ pub(all) struct TextVisuals {
   placeholder_color : @TailwindTokens.RgbaColor?
 }
 pub fn TextVisuals::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimingFn {
+  Default
+  Linear
+  Bezier(Double, Double, Double, Double)
+}
+pub fn TimingFn::eval(Self, Double) -> Double
+pub fn TimingFn::parse(String?) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct TouchActionSpec {

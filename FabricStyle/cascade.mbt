@@ -503,6 +503,7 @@ fn finalize_resolved_style(
     system: system_opt,
     transition: resolved.transition,
     transition_property: resolved.transition_property,
+    transition_timing: resolved.transition_timing,
     uses_intrinsic_measure,
   }
   let mut tracked = user_entry.normal_compiled.tracked_states

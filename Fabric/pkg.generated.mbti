@@ -40,6 +40,8 @@ pub const GESTURE_PHASE_ENDED : Int32 = 3
 
 pub const LIST_OVERSCAN_FACTOR : Double = 0.5
 
+pub const MAX_LEARNED_WIDTHS : Int32 = 3
+
 pub const NAV_FADE_MS : Double = 200.0
 
 pub const NAV_LEAVE_MS : Double = 200.0
@@ -47,6 +49,10 @@ pub const NAV_LEAVE_MS : Double = 200.0
 pub const NAV_MODAL_MS : Double = 300.0
 
 pub const NAV_SLIDE_MS : Double = 300.0
+
+pub const PREWARM_VIEWPORTS_AHEAD : Double = 4.0
+
+pub const PREWARM_VIEWPORTS_BEHIND : Double = 3.0
 
 pub const SCROLL_ANIMATION_MS : Double = 300.0
 
@@ -64,11 +70,15 @@ pub fn ax_role_is_range(AxRole) -> Bool
 
 pub fn ax_role_is_text_like(AxRole) -> Bool
 
+pub fn build_selection_polygons(ArrayView[Rect], max_radius? : Double) -> Array[SelectionPolygon]
+
 pub fn clamp_opacity(Double) -> Double
 
 pub fn classify_codepoint(Char) -> UnicodeWidthClass
 
 pub fn color_rgba_to_rgba(ColorRGBA) -> @TailwindTokens.RgbaColor
+
+pub fn compute_underlay_dim_alpha(Double, Double, Double) -> Double
 
 pub fn cursor_code_from_css(StringView) -> Int32?
 
@@ -93,6 +103,8 @@ pub fn nav_pop_offsets(Double, Double) -> (Double, Double)
 pub fn nav_push_offsets(Double, Double) -> (Double, Double)
 
 pub fn pack_focusable_patch(Bool, Int32) -> Int32
+
+pub fn prewarm_viewport_window(Double, Double, scrolling_down? : Bool, total_height? : Double) -> (Double, Double)
 
 pub fn resolve_ax_role(AxDesired) -> AxRole
 
@@ -131,10 +143,16 @@ pub struct AsyncTextPrewarmQueue {
   // private fields
 }
 pub fn AsyncTextPrewarmQueue::bump_epoch(Self, clear_cache? : Bool) -> UInt64
+pub fn AsyncTextPrewarmQueue::bump_generation(Self, clear_cache? : Bool, clear_learned? : Bool) -> UInt64
 pub fn AsyncTextPrewarmQueue::cached_len(Self) -> Int32
 pub fn AsyncTextPrewarmQueue::consume_pending_prefix(Self, Int32) -> Unit
 pub fn AsyncTextPrewarmQueue::current_epoch(Self) -> UInt64
+pub fn AsyncTextPrewarmQueue::forget_learned_widths(Self) -> Unit
+pub fn AsyncTextPrewarmQueue::generation(Self) -> UInt64
 pub fn AsyncTextPrewarmQueue::ingest_measured_batch(Self, UInt64, Array[MeasuredResult]) -> IngestReport
+pub fn AsyncTextPrewarmQueue::is_generation_current(Self, UInt64) -> Bool
+pub fn AsyncTextPrewarmQueue::learn_width(Self, String, Double) -> Unit
+pub fn AsyncTextPrewarmQueue::learned_widths_for(Self, String) -> Array[Double]
 pub fn AsyncTextPrewarmQueue::lookup_box(Self, String) -> (Double, Double)?
 pub fn AsyncTextPrewarmQueue::new(policy? : TextPrewarmPolicy) -> Self
 pub fn AsyncTextPrewarmQueue::peek_next_chunk(Self, max_items? : Int32) -> (UInt64, Array[TextMeasureRequest])
@@ -601,6 +619,8 @@ pub(all) struct FrameProfileSummary {
   total_nodes_patched : Int64
   total_nodes_created : Int64
   total_nodes_recycled : Int64
+  total_main_instructions : UInt64
+  avg_main_instructions : Double
 }
 pub fn FrameProfileSummary::empty() -> Self
 
@@ -611,7 +631,7 @@ pub fn FrameProfiler::capacity(Self) -> Int32
 pub fn FrameProfiler::latest(Self) -> FrameSample?
 pub fn FrameProfiler::len(Self) -> Int32
 pub fn FrameProfiler::new(capacity? : Int32) -> Self
-pub fn FrameProfiler::record(Self, input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32) -> Unit
+pub fn FrameProfiler::record(Self, input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> Unit
 pub fn FrameProfiler::record_sample(Self, FrameSample) -> Unit
 pub fn FrameProfiler::reset(Self) -> Unit
 pub fn FrameProfiler::sample_at(Self, Int32) -> FrameSample?
@@ -630,8 +650,9 @@ pub(all) struct FrameSample {
   nodes_patched : Int32
   nodes_created : Int32
   nodes_recycled : Int32
+  main_instructions : UInt64
 }
-pub fn FrameSample::new(input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32) -> Self
+pub fn FrameSample::new(input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> Self
 pub fn FrameSample::zero() -> Self
 
 #derive(Eq, @debug.Debug)
@@ -888,6 +909,15 @@ pub(all) enum ModalAnimation {
   None_
 }
 
+pub struct ModalOutsidePressGuard {
+  // private fields
+}
+pub fn ModalOutsidePressGuard::is_armed(Self) -> Bool
+pub fn ModalOutsidePressGuard::new() -> Self
+pub fn ModalOutsidePressGuard::on_pointer_down(Self, Bool, window_x? : Double, window_y? : Double, ctrl_click? : Bool) -> Unit
+pub fn ModalOutsidePressGuard::on_pointer_up(Self, Bool, window_x? : Double, window_y? : Double) -> Bool
+pub fn ModalOutsidePressGuard::reset(Self) -> Unit
+
 #deprecated
 #derive(Eq, @debug.Debug)
 pub(all) enum MountOp[Handle] {
@@ -1135,6 +1165,18 @@ pub fn ScrollViewState::new(Int32, viewport_w? : Double, viewport_h? : Double, c
 pub fn ScrollViewState::prefers_smooth_scroll(Self) -> Bool
 pub fn ScrollViewState::wants_frames(Self) -> Bool
 pub fn ScrollViewState::zooms(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SelectionCorner {
+  x : Double
+  y : Double
+  radius : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SelectionPolygon {
+  corners : Array[SelectionCorner]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SplitResult {
