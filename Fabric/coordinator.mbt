@@ -33,6 +33,7 @@ pub struct FabricCoordinator[D] {
   priv node_transforms : Map[Int32, Transform2D]
   priv node_opacities : Map[Int32, Double]
   priv last_layout_emitted : Map[Int32, (Rect, Transform2D, Double)]
+  priv retiring_nodes : Map[Int32, Bool]
 }
 
 ///|
@@ -68,6 +69,7 @@ pub fn[D] FabricCoordinator::new(
     node_transforms: Map([]),
     node_opacities: Map([]),
     last_layout_emitted: Map([]),
+    retiring_nodes: Map([]),
   }
 }
 
@@ -209,6 +211,9 @@ pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(
   self : FabricCoordinator[D],
   id : Int32,
 ) -> Bool {
+  if self.retiring_nodes.contains(id) {
+    return false
+  }
   let kind = self.node_kinds.get(id).unwrap_or(View)
   let deferred = self.nav.on_removing(id, true, false, false, self.driver)
   self.detach_node_state(id)
@@ -523,6 +528,7 @@ pub fn[D] FabricCoordinator::reset_for_reload(
   self.node_transforms.clear()
   self.node_opacities.clear()
   self.last_layout_emitted.clear()
+  self.retiring_nodes.clear()
   self.node_kinds.set(1, View)
   self.node_parents.set(1, 0)
   self.input_queue.clear()

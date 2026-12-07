@@ -3,7 +3,7 @@
 /// native widget measurement fallback (`default_measure_native_widget`).
 
 ///|
-/// Minimal 14-method platform driver contract (plus 6 defaulted helpers).
+/// Minimal 14-method platform driver contract (plus optional defaulted helpers).
 /// Every `opraying/{objc2,jni,win32,linux,js}` backend implements ONLY this
 /// thin surface (~300-600 LOC); all scroll inertia, virtual list recycling,
 /// nav transitions, overlay focus-trap/z-order, keymap routing, element
@@ -76,6 +76,37 @@ pub(open) trait ToolkitDriver {
   ) -> Unit
   fn sync_ax_node(Self, id : Int32, patch : AxNodePatch) -> Unit
   fn request_display_frame(Self, active : Bool, now_ms : Double) -> Unit
+  fn supports_compositor_motion(Self) -> Bool = _
+  fn animate_node_frame(
+    Self,
+    id : Int32,
+    from : Rect,
+    to : Rect,
+    curve : MotionCurveSpec,
+  ) -> Bool = _
+  fn animate_node_visuals(
+    Self,
+    id : Int32,
+    from : @FabricStyle.NodeVisuals,
+    to : @FabricStyle.NodeVisuals,
+    patch : @FabricStyle.VisualPatch,
+    curve : MotionCurveSpec,
+  ) -> Bool = _
+  fn animate_node_presence_enter(
+    Self,
+    id : Int32,
+    effect : MotionPresenceEffect,
+    curve : MotionCurveSpec,
+  ) -> Bool = _
+  fn retire_node_with_motion(
+    Self,
+    id : Int32,
+    effect : MotionPresenceEffect,
+    curve : MotionCurveSpec,
+    finalize : () -> Unit,
+  ) -> Bool = _
+  fn node_presentation_frame(Self, id : Int32) -> Rect? = _
+  fn cancel_node_motion(Self, id : Int32) -> Unit = _
 }
 
 ///|
@@ -198,4 +229,57 @@ impl ToolkitDriver with fn recycle_node(_self, _id, _kind) {
 ///|
 impl ToolkitDriver with fn reuse_recycled_node(_self, _id, _kind) {
   false
+}
+
+///|
+impl ToolkitDriver with fn supports_compositor_motion(_self) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn animate_node_frame(_self, _id, _from, _to, _curve) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn animate_node_visuals(
+  _self,
+  _id,
+  _from,
+  _to,
+  _patch,
+  _curve,
+) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn animate_node_presence_enter(
+  _self,
+  _id,
+  _effect,
+  _curve,
+) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn retire_node_with_motion(
+  _self,
+  _id,
+  _effect,
+  _curve,
+  _finalize,
+) {
+  false
+}
+
+///|
+impl ToolkitDriver with fn node_presentation_frame(_self, _id) {
+  None
+}
+
+///|
+impl ToolkitDriver with fn cancel_node_motion(_self, _id) {
+  ()
 }

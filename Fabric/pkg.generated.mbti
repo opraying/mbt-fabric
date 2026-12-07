@@ -431,13 +431,19 @@ pub struct FabricCoordinator[D] {
   mut frame_seq : Int32
   // private fields
 }
+pub fn[D : ToolkitDriver] FabricCoordinator::animate_node_frame(Self[D], Int32, Rect, Rect, MotionCurveSpec) -> Bool
+pub fn[D : ToolkitDriver] FabricCoordinator::animate_node_presence_enter(Self[D], Int32, MotionPresenceEffect, MotionCurveSpec) -> Bool
+pub fn[D : ToolkitDriver] FabricCoordinator::animate_node_visuals(Self[D], Int32, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, MotionCurveSpec) -> Bool
+pub fn[D : ToolkitDriver] FabricCoordinator::cancel_node_motion(Self[D], Int32) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::close_overlay(Self[D], Int32, reason? : OpenChangeReason) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::create_node(Self[D], Int32, ViewKind) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::create_or_reuse_node(Self[D], Int32, ViewKind) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(Self[D], Int32, animate_leave? : Bool, scale_out? : Bool) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::flush_pending_inputs(Self[D], Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(Self[D], Int32, Int32, before? : Int32) -> Unit
+pub fn[D] FabricCoordinator::is_node_retiring(Self[D], Int32) -> Bool
 pub fn[D] FabricCoordinator::new(D, reduce_motion? : Bool, dev_reload_guard? : Bool) -> Self[D]
+pub fn[D : ToolkitDriver] FabricCoordinator::node_presentation_frame(Self[D], Int32) -> Rect?
 pub fn[D : ToolkitDriver] FabricCoordinator::open_overlay(Self[D], OverlayEntry) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::patch_props(Self[D], Int32, ViewPropsPatch) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::platform_kind(Self[D]) -> PlatformKind
@@ -448,6 +454,7 @@ pub fn[D] FabricCoordinator::register_list(Self[D], VirtualListState) -> Unit
 pub fn[D] FabricCoordinator::register_scroll(Self[D], ScrollViewState) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::remove_node(Self[D], Int32, animate_leave? : Bool, scale_out? : Bool) -> Unit
 pub fn[D] FabricCoordinator::reset_for_reload(Self[D]) -> Unit
+pub fn[D : ToolkitDriver] FabricCoordinator::retire_node(Self[D], Int32, MotionPresenceEffect, MotionCurveSpec) -> Bool
 pub fn[D] FabricCoordinator::set_app_back_handler(Self[D], Bool) -> Unit
 pub fn[D] FabricCoordinator::set_ax_node(Self[D], Int32, AxDesired) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_frame(Self[D], Int32, Rect) -> Unit
@@ -455,6 +462,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_transform(Self[D], Int32
 pub fn[D : ToolkitDriver] FabricCoordinator::set_root_keymap(Self[D], Array[KeyBindingSpec]) -> Array[String]
 pub fn[D : ToolkitDriver] FabricCoordinator::set_scoped_keymap(Self[D], Int32, Array[KeyBindingSpec]) -> Array[String]
 pub fn[D : ToolkitDriver] FabricCoordinator::step_display_frame(Self[D], Double) -> DisplayFrameSummary
+pub fn[D : ToolkitDriver] FabricCoordinator::supports_compositor_motion(Self[D]) -> Bool
 pub fn[D] FabricCoordinator::take_guest_events(Self[D]) -> Array[GuestEvent]
 
 #derive(Eq, @debug.Debug)
@@ -797,6 +805,26 @@ pub fn ModalOutsidePressGuard::new() -> Self
 pub fn ModalOutsidePressGuard::on_pointer_down(Self, Bool, window_x? : Double, window_y? : Double, ctrl_click? : Bool) -> Unit
 pub fn ModalOutsidePressGuard::on_pointer_up(Self, Bool, window_x? : Double, window_y? : Double) -> Bool
 pub fn ModalOutsidePressGuard::reset(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MotionCurveSpec {
+  Immediate
+  Timing(duration_ms~ : Double, timing~ : @FabricStyle.TimingFn, delay_ms~ : Double)
+  Spring(stiffness~ : Double, damping~ : Double, mass~ : Double, velocity~ : Double, play_in_ms~ : Double?, delay_ms~ : Double)
+}
+pub fn MotionCurveSpec::immediate() -> Self
+pub fn MotionCurveSpec::is_immediate(Self) -> Bool
+pub fn MotionCurveSpec::spring(stiffness? : Double, damping? : Double, mass? : Double, velocity? : Double, play_in_ms? : Double, delay_ms? : Double) -> Self
+pub fn MotionCurveSpec::timing(Double, timing? : @FabricStyle.TimingFn, delay_ms? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MotionPresenceEffect {
+  None
+  Fade
+  Grow(scale~ : Double)
+  Pop(scale~ : Double)
+  Slide(dx~ : Double, dy~ : Double)
+}
 
 pub struct NavAndOverlayController {
   mut reduce_motion : Bool
@@ -1338,6 +1366,13 @@ pub(open) trait ToolkitDriver {
   fn configure_input_and_focus(Self, Int32, Int32, Int32) -> Unit
   fn sync_ax_node(Self, Int32, AxNodePatch) -> Unit
   fn request_display_frame(Self, Bool, Double) -> Unit
+  fn supports_compositor_motion(Self) -> Bool = _
+  fn animate_node_frame(Self, Int32, Rect, Rect, MotionCurveSpec) -> Bool = _
+  fn animate_node_visuals(Self, Int32, @FabricStyle.NodeVisuals, @FabricStyle.NodeVisuals, @FabricStyle.VisualPatch, MotionCurveSpec) -> Bool = _
+  fn animate_node_presence_enter(Self, Int32, MotionPresenceEffect, MotionCurveSpec) -> Bool = _
+  fn retire_node_with_motion(Self, Int32, MotionPresenceEffect, MotionCurveSpec, () -> Unit) -> Bool = _
+  fn node_presentation_frame(Self, Int32) -> Rect? = _
+  fn cancel_node_motion(Self, Int32) -> Unit = _
 }
 
 pub(open) trait TransformComposer {
