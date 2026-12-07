@@ -23,8 +23,79 @@ pub(all) struct StickyRange {
 }
 
 ///|
+/// Optional grid layout parameters enabling `LazyGrid` on `VirtualListState`
+/// (cells in the same row share the same `y` offset, aligned via `grid_row_start`).
+#derive(Eq, @debug.Debug)
+pub(all) struct GridGeometry {
+  columns : Int32
+  min_cell_width : Double
+  col_spacing : Double
+  row_spacing : Double
+  cell_height : Double
+}
+
+///|
+/// Construct a normalized `GridGeometry` (clamping `columns >= 1` and non-negative spacings).
+pub fn GridGeometry::new(
+  columns~ : Int32 = 2,
+  min_cell_width~ : Double = 0.0,
+  col_spacing~ : Double = 0.0,
+  row_spacing~ : Double = 0.0,
+  cell_height~ : Double = 0.0,
+) -> GridGeometry {
+  {
+    columns: if columns < 1 {
+      1
+    } else {
+      columns
+    },
+    min_cell_width: if min_cell_width > 0.0 {
+      min_cell_width
+    } else {
+      0.0
+    },
+    col_spacing: if col_spacing > 0.0 {
+      col_spacing
+    } else {
+      0.0
+    },
+    row_spacing: if row_spacing > 0.0 {
+      row_spacing
+    } else {
+      0.0
+    },
+    cell_height: if cell_height > 0.0 {
+      cell_height
+    } else {
+      0.0
+    },
+  }
+}
+
+///|
+/// Compute the effective column count for `container_width` (adaptive when `min_cell_width > 0`).
+pub fn GridGeometry::resolve_columns(
+  self : GridGeometry,
+  container_width : Double,
+) -> Int32 {
+  if self.min_cell_width <= 0.0 || container_width <= 0.0 {
+    return if self.columns < 1 { 1 } else { self.columns }
+  }
+  let denom = self.min_cell_width + self.col_spacing
+  if denom <= 0.0 {
+    return 1
+  }
+  let cols = ((container_width + self.col_spacing) / denom).floor().to_int()
+  if cols < 1 {
+    1
+  } else {
+    cols
+  }
+}
+
+///|
 /// Retained virtualized list state tracking variable item extents, recycled slots,
-/// sticky headers, and tail-following behavior.
+/// sticky headers, optional `LazyGrid` geometry, and tail-following behavior.
 pub(all) struct VirtualListState {
   list_id : Int32
   mut count : Int32
@@ -37,6 +108,7 @@ pub(all) struct VirtualListState {
   mut following_tail : Bool
   mut sizes : Array[Double]
   mut sticky_indices : Array[Int32]
+  mut grid : GridGeometry?
   slots : Array[VirtualSlot]
   by_index : Map[Int32, Int32]
   free_slots : Array[Int32]
@@ -56,6 +128,7 @@ pub fn VirtualListState::new(
   horizontal~ : Bool = false,
   follow_end_threshold~ : Double? = None,
   sticky_indices~ : Array[Int32] = [],
+  grid~ : GridGeometry? = None,
 ) -> VirtualListState {
   let est = if estimated_size > 1.0 { estimated_size } else { 50.0 }
   let sizes : Array[Double] = []
@@ -76,12 +149,75 @@ pub fn VirtualListState::new(
     following_tail: follow_end_threshold is Some(_),
     sizes,
     sticky_indices: sorted_sticky,
+    grid,
     slots: [],
     by_index: Map([]),
     free_slots: [],
     active_sticky: [],
     load_more_sent_at: None,
   }
+}
+
+///|
+/// Align item index `i` to the first item in its grid row (identity for 1D lists).
+pub fn VirtualListState::grid_row_start(
+  self : VirtualListState,
+  i : Int32,
+) -> Int32 {
+  if i <= 0 {
+    return 0
+  }
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      i / cols * cols
+    }
+    None => i
+  }
+}
+
+///|
+/// Return the inclusive last item index in `i`'s grid row (clamped to `count - 1`).
+pub fn VirtualListState::grid_row_end(
+  self : VirtualListState,
+  i : Int32,
+) -> Int32 {
+  if self.count <= 0 {
+    return 0
+  }
+  let max_idx = self.count - 1
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let end = self.grid_row_start(i) + cols - 1
+      if end > max_idx {
+        max_idx
+      } else {
+        end
+      }
+    }
+    None => if i > max_idx { max_idx } else if i < 0 { 0 } else { i }
+  }
+}
+
+///|
+fn VirtualListState::grid_row_extent(
+  self : VirtualListState,
+  row_start : Int32,
+  g : GridGeometry,
+) -> Double {
+  if g.cell_height > 0.0 {
+    return g.cell_height
+  }
+  let row_end = self.grid_row_end(row_start)
+  let mut max_h = 0.0
+  for idx = row_start; idx <= row_end; idx = idx + 1 {
+    let h = self.item_extent(idx)
+    if h > max_h {
+      max_h = h
+    }
+  }
+  max_h
 }
 
 ///|
@@ -104,32 +240,102 @@ pub fn VirtualListState::item_extent(
 
 ///|
 /// Return the cumulative start offset of `index` along the scroll axis.
+/// In `LazyGrid` mode, all cells in the same row share the exact same `y` offset.
 pub fn VirtualListState::item_offset(
   self : VirtualListState,
   index : Int32,
 ) -> Double {
-  let mut pos = self.padding_start
   let limit = if index < self.count { index } else { self.count }
-  for i in 0..<limit {
-    pos = pos + self.item_extent(i) + self.gap
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
+      let target_row_start = self.grid_row_start(limit)
+      let mut pos = self.padding_start
+      let mut row_start = 0
+      while row_start < target_row_start {
+        pos = pos + self.grid_row_extent(row_start, g) + row_gap
+        row_start += cols
+      }
+      pos
+    }
+    None => {
+      let mut pos = self.padding_start
+      for i in 0..<limit {
+        pos = pos + self.item_extent(i) + self.gap
+      }
+      pos
+    }
   }
-  pos
 }
 
 ///|
-/// Return the total content length of the list including gaps and padding.
+/// Return the total content length of the list/grid including gaps and padding.
 pub fn VirtualListState::content_len(self : VirtualListState) -> Double {
   if self.count == 0 {
     return self.padding_start + self.padding_end
   }
-  let mut total = self.padding_start + self.padding_end
-  for i in 0..<self.count {
-    total = total + self.item_extent(i)
-    if i + 1 < self.count {
-      total = total + self.gap
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
+      let mut total = self.padding_start + self.padding_end
+      let mut row_start = 0
+      while row_start < self.count {
+        total = total + self.grid_row_extent(row_start, g)
+        if row_start + cols < self.count {
+          total = total + row_gap
+        }
+        row_start += cols
+      }
+      total
+    }
+    None => {
+      let mut total = self.padding_start + self.padding_end
+      for i in 0..<self.count {
+        total = total + self.item_extent(i)
+        if i + 1 < self.count {
+          total = total + self.gap
+        }
+      }
+      total
     }
   }
-  total
+}
+
+///|
+/// Compute the 2D layout `Rect` of item `index` within a container of width/height `cross_extent`.
+pub fn VirtualListState::item_rect(
+  self : VirtualListState,
+  index : Int32,
+  cross_extent : Double,
+) -> Rect {
+  let y = self.item_offset(index)
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let col = if index >= 0 { index % cols } else { 0 }
+      let avail = (cross_extent - g.col_spacing * (cols - 1).to_double()).max(
+        0.0,
+      )
+      let cell_w = avail / cols.to_double()
+      let x = col.to_double() * (cell_w + g.col_spacing)
+      let h = self.grid_row_extent(self.grid_row_start(index), g)
+      if self.horizontal {
+        Rect::new(x=y, y=x, w=h, h=cell_w)
+      } else {
+        Rect::new(x~, y~, w=cell_w, h~)
+      }
+    }
+    None => {
+      let ext = self.item_extent(index)
+      if self.horizontal {
+        Rect::new(x=y, y=0.0, w=ext, h=cross_extent)
+      } else {
+        Rect::new(x=0.0, y~, w=cross_extent, h=ext)
+      }
+    }
+  }
 }
 
 ///|
@@ -220,6 +426,7 @@ fn VirtualListState::bind_index(
 
 ///|
 /// Compute inclusive item index range `[first, last]` overlapping `[start, end)`.
+/// In `LazyGrid` mode, aligns boundaries to full grid rows (`grid_row_start`..`grid_row_end`).
 pub fn VirtualListState::items_in(
   self : VirtualListState,
   start : Double,
@@ -228,27 +435,106 @@ pub fn VirtualListState::items_in(
   if self.count == 0 {
     return None
   }
-  let mut pos = self.padding_start
-  let mut first = -1
-  let mut last = -1
-  for i in 0..<self.count {
-    let ext = self.item_extent(i)
-    let item_end = pos + ext
-    if item_end > start && pos < end {
-      if first < 0 {
-        first = i
+  match self.grid {
+    Some(g) => {
+      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
+      let mut pos = self.padding_start
+      let mut first = -1
+      let mut last = -1
+      let mut row_start = 0
+      while row_start < self.count {
+        let ext = self.grid_row_extent(row_start, g)
+        let row_end_pos = pos + ext
+        if row_end_pos > start && pos < end {
+          if first < 0 {
+            first = self.grid_row_start(row_start)
+          }
+          last = self.grid_row_end(row_start)
+        }
+        pos = row_end_pos + row_gap
+        if pos >= end && last >= 0 {
+          break
+        }
+        row_start += cols
       }
-      last = i
+      if first < 0 {
+        None
+      } else {
+        Some((first, last))
+      }
     }
-    pos = item_end + self.gap
-    if pos >= end && last >= 0 {
-      break
+    None => {
+      let mut pos = self.padding_start
+      let mut first = -1
+      let mut last = -1
+      for i in 0..<self.count {
+        let ext = self.item_extent(i)
+        let item_end = pos + ext
+        if item_end > start && pos < end {
+          if first < 0 {
+            first = i
+          }
+          last = i
+        }
+        pos = item_end + self.gap
+        if pos >= end && last >= 0 {
+          break
+        }
+      }
+      if first < 0 {
+        None
+      } else {
+        Some((first, last))
+      }
     }
   }
-  if first < 0 {
-    None
-  } else {
-    Some((first, last))
+}
+
+///|
+/// Hit-test the item index at `(main_offset, cross_offset)` within `cross_extent`.
+pub fn VirtualListState::hit_index_at(
+  self : VirtualListState,
+  main_offset : Double,
+  cross_offset~ : Double = 0.0,
+  cross_extent~ : Double = 0.0,
+) -> Int32? {
+  match self.items_in(main_offset, main_offset + 1.0e-3) {
+    None => None
+    Some((first, last)) =>
+      match self.grid {
+        Some(g) => {
+          let row_start = self.grid_row_start(first)
+          let cols = if g.columns < 1 { 1 } else { g.columns }
+          let col = if cross_extent > 0.0 && cols > 1 {
+            let avail = (cross_extent - g.col_spacing * (cols - 1).to_double()).max(
+              0.0,
+            )
+            let stride = avail / cols.to_double() + g.col_spacing
+            let raw = if stride > 0.0 {
+              (cross_offset / stride).floor().to_int()
+            } else {
+              0
+            }
+            if raw < 0 {
+              0
+            } else if raw >= cols {
+              cols - 1
+            } else {
+              raw
+            }
+          } else {
+            0
+          }
+          let cand = row_start + col
+          if cand <= last {
+            Some(cand)
+          } else {
+            Some(last)
+          }
+        }
+        None => Some(first)
+      }
   }
 }
 

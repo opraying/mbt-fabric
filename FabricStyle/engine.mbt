@@ -8,6 +8,7 @@ priv struct ParsedClassEntry {
   inactive_compiled : @Tailwind.CompiledClassList?
   appearance_hint : Int32 // 0 = none, 1 = appearance-none (Styled), 2 = appearance-auto (System)
   has_window_inactive : Bool
+  has_transition_layout : Bool
   tab_index : Int32?
 }
 
@@ -53,6 +54,7 @@ pub struct StyleEngine {
     CacheKey,
     (@Tailwind.ResolvedStyle, @Tailwind.ClassProps, InteractivityResolved),
   ]
+  priv static_style_cache : Map[String, ResolvedNodeStyle]
   priv mut cache_hits : Int64
   priv mut cache_misses : Int64
 }
@@ -68,6 +70,7 @@ pub fn StyleEngine::new(
     design: ds,
     parsed_cache: Map([]),
     resolved_cache: Map([]),
+    static_style_cache: Map([]),
     cache_hits: 0L,
     cache_misses: 0L,
   }
@@ -94,6 +97,7 @@ pub fn StyleEngine::set_design(
   self.compiler.set_design(design)
   self.parsed_cache.clear()
   self.resolved_cache.clear()
+  self.static_style_cache.clear()
 }
 
 ///|
@@ -122,6 +126,7 @@ fn StyleEngine::parse_entry(
   let inactive_buf = StringBuilder()
   let mut has_normal = false
   let mut has_inactive = false
+  let mut has_transition_layout = false
   let mut appearance_hint = 0
   let mut tab_index : Int32? = None
   for raw_tok in class_str.split(" ") {
@@ -133,6 +138,9 @@ fn StyleEngine::parse_entry(
       appearance_hint = 1
     } else if tok == "appearance-auto" {
       appearance_hint = 2
+    } else if tok == "transition-layout" {
+      has_transition_layout = true
+      continue
     }
     match parse_tab_index_utility(tok) {
       Some(ti) => {
@@ -173,6 +181,7 @@ fn StyleEngine::parse_entry(
     inactive_compiled,
     appearance_hint,
     has_window_inactive: has_inactive,
+    has_transition_layout,
     tab_index,
   }
   if self.parsed_cache.length() >= 4096 {

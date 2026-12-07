@@ -3,15 +3,7 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/math",
   "opraying/fabric/FabricStyle",
-  "opraying/reconciler/Reconciler",
-  "opraying/taffy/Taffy",
-  "opraying/tailwind/Tailwind",
   "opraying/tailwind/TailwindTokens",
 }
-
-import {
-  "opraying/reactive/Reactive",
-  "opraying/tailwind/Tailwind",
-} for "test"
 
 supported_targets = "native+js"

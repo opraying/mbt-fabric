@@ -72,6 +72,28 @@ pub fn StyleEngine::resolve(
     }
     None => ()
   }
+  let is_static_shareable = can_use_cache &&
+    deps == 0U &&
+    !user_entry.has_window_inactive &&
+    base_patch is None &&
+    inline_patch is None &&
+    state_patches.is_empty() &&
+    chrome_override is None &&
+    default_chrome == Styled &&
+    !default_row &&
+    parent_space_x is None &&
+    parent_space_y is None &&
+    inherited == InheritedContext::default()
+  if is_static_shareable {
+    let key = class_str.to_owned()
+    match self.static_style_cache.get(key) {
+      Some(shared) => {
+        self.cache_hits += 1L
+        return shared
+      }
+      None => ()
+    }
+  }
   let (resolved, class_props, interactivity) = if can_use_cache {
     let ck : CacheKey = {
       class_str: class_str.to_owned(),
@@ -185,7 +207,7 @@ pub fn StyleEngine::resolve(
     (rs, cp, inter)
   }
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
-  finalize_resolved_style(
+  let out = finalize_resolved_style(
     self.design.tokens.corner_curve,
     resolved,
     class_props,
@@ -206,6 +228,13 @@ pub fn StyleEngine::resolve(
     parent_space_y,
     deps,
   )
+  if is_static_shareable {
+    if self.static_style_cache.length() >= 4096 {
+      self.static_style_cache.clear()
+    }
+    self.static_style_cache[class_str.to_owned()] = out
+  }
+  out
 }
 
 ///|
@@ -496,14 +525,23 @@ fn finalize_resolved_style(
     parent_space_y?,
     safe_area=inherited.safe_area,
   )
+  let base_transition_layout = match base_entry {
+    Some(be) => be.has_transition_layout
+    None => false
+  }
+  let transition_layout = user_entry.has_transition_layout ||
+    base_transition_layout ||
+    resolved.transition_property == Some("layout")
   let visuals : NodeVisuals = {
     chrome_mode,
     view: final_view,
     text: final_text,
+    rare: RareVisualBox::from_view(final_view),
     system: system_opt,
     transition: resolved.transition,
     transition_property: resolved.transition_property,
     transition_timing: resolved.transition_timing,
+    transition_layout,
     uses_intrinsic_measure,
   }
   let mut tracked = user_entry.normal_compiled.tracked_states

@@ -29,8 +29,6 @@ supported_targets = "native+js"
 description = "Zero-FFI cross-platform retained UI shadow tree, 5-stage frame commit scheduler, and dual-mode (custom-styled + OS system-chrome) Tailwind v4 cascade & transition engine"
 
 import {
-  "opraying/reactive@0.1.2",
-  "opraying/reconciler@0.1.1",
   "opraying/taffy@0.3.3",
   "opraying/tailwind@0.3.5",
 }

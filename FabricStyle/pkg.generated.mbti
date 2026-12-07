@@ -13,6 +13,24 @@ pub const DYNAMIC_DEPS_MASK : UInt32 = 16383
 
 pub const STATE_WINDOW_INACTIVE : UInt32 = 0x100000
 
+pub const THEME_BIT_ACCENT : UInt32 = 16
+
+pub const THEME_BIT_BG : UInt32 = 1
+
+pub const THEME_BIT_BORDER : UInt32 = 4
+
+pub const THEME_BIT_DARK_VARIANT : UInt32 = 128
+
+pub const THEME_BIT_GRADIENT : UInt32 = 64
+
+pub const THEME_BIT_NONE : UInt32 = 0
+
+pub const THEME_BIT_OUTLINE : UInt32 = 8
+
+pub const THEME_BIT_SHADOW : UInt32 = 32
+
+pub const THEME_BIT_TEXT : UInt32 = 2
+
 pub const TW_DEP_SAFE_AREA : UInt32 = 8192
 
 pub fn can_elide_view(NodeVisuals, has_events? : Bool, tracked_states? : UInt32) -> Bool
@@ -44,6 +62,13 @@ pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_
 pub(all) enum ChromeMode {
   Styled
   System(SystemChromeSpec)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColorOnlyPatch {
+  node_id : Int32
+  visuals : NodeVisuals
+  patch : VisualPatch
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -115,10 +140,12 @@ pub(all) struct NodeVisuals {
   chrome_mode : ChromeMode
   view : ViewVisuals
   text : TextVisuals
+  rare : RareVisualBox?
   system : SystemWidgetVisuals?
   transition : @TailwindTokens.TransitionSpec?
   transition_property : String?
   transition_timing : String?
+  transition_layout : Bool
   uses_intrinsic_measure : Bool
 }
 pub fn NodeVisuals::default() -> Self
@@ -158,6 +185,18 @@ pub(all) enum PropOverride[T] {
   Override(T)
   Unset
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RareVisualBox {
+  shadows : Array[@TailwindTokens.BoxShadowSpec]
+  gradient : @TailwindTokens.GradientSpec?
+  filter : @TailwindTokens.FilterSpec?
+  backdrop_filter : @TailwindTokens.FilterSpec?
+  transform : Transform2D
+  outline : @TailwindTokens.OutlineSpec?
+}
+pub fn RareVisualBox::from_view(ViewVisuals) -> Self?
+pub fn RareVisualBox::is_empty(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ResolvedNodeStyle {
@@ -268,6 +307,7 @@ pub fn StyleEngine::design(Self) -> @TailwindTokens.DesignSystemSpec
 pub fn StyleEngine::has_dynamic_deps(Self, StringView) -> Bool
 pub fn StyleEngine::new(design? : @TailwindTokens.DesignSystemSpec) -> Self
 pub fn StyleEngine::resolve(Self, class_str? : StringView, base_class? : StringView, base_patch? : StylePatch, inline_patch? : StylePatch, state_patches? : ArrayView[(UInt32, StylePatch)], inherited? : InheritedContext, states? : UInt32, position? : UInt32, group_states? : Map[String, UInt32], peer_states? : Map[String, UInt32], data_attrs? : Map[String, String], aria_attrs? : Map[String, String], default_chrome? : ChromeMode, chrome_override? : ChromeMode, default_row? : Bool, parent_space_x? : Double, parent_space_y? : Double) -> ResolvedNodeStyle
+pub fn StyleEngine::resolve_color_only_theme_pass(Self, ArrayView[ThemeBinding], InheritedContext) -> Array[ColorOnlyPatch]
 pub fn StyleEngine::resolve_cursor(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> CursorMode?
 pub fn StyleEngine::resolve_pointer_events(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> PointerEventsMode?
 pub fn StyleEngine::resolve_scroll_style(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> ScrollStyleSpec
@@ -277,6 +317,7 @@ pub fn StyleEngine::resolve_user_select(Self, StringView, inherited? : Inherited
 pub fn StyleEngine::set_design(Self, @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn StyleEngine::should_restyle(Self, StringView, @Tailwind.TwContext, @Tailwind.TwContext, window_active_changed? : Bool) -> Bool
 pub fn StyleEngine::should_restyle_context(Self, StringView, InheritedContext, InheritedContext, states? : UInt32, position? : UInt32) -> Bool
+pub fn StyleEngine::theme_bits_for(Self, StringView) -> UInt32
 pub fn StyleEngine::tracked_states(Self, StringView) -> UInt32
 
 #derive(Eq, @debug.Debug)
@@ -398,6 +439,16 @@ pub(all) struct TextVisuals {
   placeholder_color : @TailwindTokens.RgbaColor?
 }
 pub fn TextVisuals::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ThemeBinding {
+  node_id : Int32
+  class_str : String
+  bits : UInt32
+  states : UInt32
+  prev_visuals : NodeVisuals
+}
+pub fn ThemeBinding::new(Int32, String, UInt32, NodeVisuals, states? : UInt32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TimingFn {

@@ -326,17 +326,72 @@ pub fn TextVisuals::default() -> TextVisuals {
 }
 
 ///|
+/// Immutable shared box holding low-frequency visual fields (`shadows`, `gradient`,
+/// `filter`, `backdrop_filter`, `transform`, `outline`). Allocated only when at least
+/// one rare field is non-default (`NodeVisuals.rare == None` for common nodes).
+#derive(Eq, @debug.Debug)
+pub(all) struct RareVisualBox {
+  shadows : Array[@TailwindTokens.BoxShadowSpec]
+  gradient : @TailwindTokens.GradientSpec?
+  filter : @TailwindTokens.FilterSpec?
+  backdrop_filter : @TailwindTokens.FilterSpec?
+  transform : Transform2D
+  outline : @TailwindTokens.OutlineSpec?
+}
+
+///|
+/// Return `true` when all rare visual fields are empty/default.
+pub fn RareVisualBox::is_empty(self : RareVisualBox) -> Bool {
+  self.shadows.is_empty() &&
+  self.gradient is None &&
+  self.filter is None &&
+  self.backdrop_filter is None &&
+  self.transform.is_identity() &&
+  self.outline is None
+}
+
+///|
+/// Extract a `RareVisualBox` from `v`, returning `None` when all rare fields are default.
+pub fn RareVisualBox::from_view(v : ViewVisuals) -> RareVisualBox? {
+  let has_outline = match v.outline {
+    Some(o) => o.is_visible()
+    None => false
+  }
+  if v.shadows.is_empty() &&
+    v.gradient is None &&
+    v.filter is None &&
+    v.backdrop_filter is None &&
+    v.transform.is_identity() &&
+    !has_outline {
+    None
+  } else {
+    Some({
+      shadows: v.shadows,
+      gradient: v.gradient,
+      filter: v.filter,
+      backdrop_filter: v.backdrop_filter,
+      transform: v.transform,
+      outline: v.outline,
+    })
+  }
+}
+
+///|
 /// Complete canonical visual state for a shadow node.
 #derive(Eq, @debug.Debug)
 pub(all) struct NodeVisuals {
   chrome_mode : ChromeMode
   view : ViewVisuals
   text : TextVisuals
+  /// Immutable shared box for rare visual effects (`None` for nodes without shadows/gradients/filters/transforms/outline).
+  rare : RareVisualBox?
   system : SystemWidgetVisuals?
   transition : @TailwindTokens.TransitionSpec?
   transition_property : String?
   /// CSS timing function from `ease-*` (`linear`, `cubic-bezier(...)`); `None` uses the engine default.
   transition_timing : String?
+  /// Explicit opt-in for layout `frame` transitions (`transition-layout`); `transition-all` remains visual-only.
+  transition_layout : Bool
   uses_intrinsic_measure : Bool
 }
 
@@ -347,10 +402,12 @@ pub fn NodeVisuals::default() -> NodeVisuals {
     chrome_mode: Styled,
     view: ViewVisuals::default(),
     text: TextVisuals::default(),
+    rare: None,
     system: None,
     transition: None,
     transition_property: None,
     transition_timing: None,
+    transition_layout: false,
     uses_intrinsic_measure: false,
   }
 }
