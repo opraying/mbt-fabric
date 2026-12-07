@@ -1,5 +1,6 @@
 ///|
 /// Cross-platform native UI primitive vocabulary for `FabricTree`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum PrimitiveKind {
   Root
@@ -19,6 +20,7 @@ pub(all) enum PrimitiveKind {
 
 ///|
 /// Return the default `ChromeMode` for a `PrimitiveKind`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn PrimitiveKind::default_chrome(
   self : PrimitiveKind,
 ) -> @FabricStyle.ChromeMode {
@@ -31,6 +33,7 @@ pub fn PrimitiveKind::default_chrome(
 
 ///|
 /// Return `true` when `self` is a leaf primitive measured by text/image/OS-control intrinsic sizing.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn PrimitiveKind::is_leaf(self : PrimitiveKind) -> Bool {
   match self {
     Text | Image | Input | SystemControl(_) | Canvas | GpuSurface | WebView =>
@@ -41,6 +44,7 @@ pub fn PrimitiveKind::is_leaf(self : PrimitiveKind) -> Bool {
 
 ///|
 /// Ordered mounting transaction operations emitted once per `FabricTree::commit()`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 #derive(Eq, @debug.Debug)
 pub(all) enum MountOp[Handle] {
   Create(Int32, Handle, PrimitiveKind)
@@ -58,6 +62,7 @@ pub(all) enum MountOp[Handle] {
 ///|
 /// Minimal backend contract implemented by OS platform drivers (`AppKit`, `UIKit`, `GTK4`,
 /// `Android`, `Win32`, `DOM`, `Holt ToolkitDriver`, or `MockFabricBackend`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub struct FabricBackend[Handle] {
   alloc_handle : (Int32, PrimitiveKind) -> Handle
   apply_batch : (ArrayView[MountOp[Handle]]) -> Unit
@@ -67,6 +72,7 @@ pub struct FabricBackend[Handle] {
 
 ///|
 /// Construct a `FabricBackend[Handle]`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricBackend::make(
   alloc_handle~ : (Int32, PrimitiveKind) -> Handle,
   apply_batch~ : (ArrayView[MountOp[Handle]]) -> Unit,
@@ -86,6 +92,7 @@ pub fn[Handle] FabricBackend::make(
 
 ///|
 /// Node specification kind used when mounting `FabricTree` via `opraying/reconciler`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 #derive(Eq, @debug.Debug)
 pub(all) struct FabricNodeSpec {
   kind : PrimitiveKind
@@ -94,6 +101,7 @@ pub(all) struct FabricNodeSpec {
 
 ///|
 /// Construct a `FabricNodeSpec`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn FabricNodeSpec::make(
   kind : PrimitiveKind,
   chrome? : @FabricStyle.ChromeMode,
@@ -103,6 +111,7 @@ pub fn FabricNodeSpec::make(
 
 ///|
 /// Typed property value carried by `opraying/reconciler` `SpecNode` props into `FabricTree`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 #derive(Eq, @debug.Debug)
 pub(all) enum FabricProp {
   ClassName(String)
@@ -121,6 +130,7 @@ pub(all) enum FabricProp {
 
 ///|
 /// Event payload dispatched from a platform driver into `opraying/reconciler` via `FabricTree`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 #derive(Eq, @debug.Debug)
 pub(all) enum FabricEvent {
   Press

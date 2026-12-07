@@ -425,6 +425,7 @@ fn[Handle : Eq] FabricTree::emit_mount_pass(
 ///|
 /// Run the 5-stage deterministic commit pipeline and submit one `MountBatch` to `backend`.
 /// Returns the number of `MountOp`s emitted.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle : Eq] FabricTree::commit(self : FabricTree[Handle]) -> Int32 {
   let ops : Array[MountOp[Handle]] = []
   if !self.pending_destroys.is_empty() {
@@ -519,6 +520,7 @@ pub fn[Handle : Eq] FabricTree::commit(self : FabricTree[Handle]) -> Int32 {
 ///|
 /// Advance active `TransitionTracker` animations by `dt_ms` and submit a visual-only `MountBatch`.
 /// Returns the number of `MountOp`s emitted.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::step_frame(
   self : FabricTree[Handle],
   dt_ms : Double,

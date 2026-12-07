@@ -3,6 +3,7 @@
 
 ///|
 /// Set or clear an interaction/value state flag (`@Tailwind.TW_STATE_*`) on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_node_state_flag(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -19,6 +20,7 @@ pub fn[Handle] FabricTree::set_node_state_flag(
 
 ///|
 /// Update the currently hovered node (clears previous hover chain, marks new chain).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_hovered(
   self : FabricTree[Handle],
   node_id : Int32?,
@@ -41,6 +43,7 @@ pub fn[Handle] FabricTree::set_hovered(
 
 ///|
 /// Update the currently pressed node.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_pressed(
   self : FabricTree[Handle],
   node_id : Int32?,
@@ -64,6 +67,7 @@ pub fn[Handle] FabricTree::set_pressed(
 ///|
 /// Update focused node, automatically maintaining `TW_STATE_FOCUSED`, `TW_STATE_FOCUS_VISIBLE`,
 /// and ancestor `TW_STATE_FOCUS_WITHIN` flags.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_focused(
   self : FabricTree[Handle],
   node_id : Int32?,
@@ -119,6 +123,7 @@ fn[Handle] FabricTree::set_ancestor_focus_within(
 
 ///|
 /// Update host window active/key state (`window-inactive:` variant & inactive accent dimming).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_window_active(
   self : FabricTree[Handle],
   active : Bool,
@@ -132,6 +137,7 @@ pub fn[Handle] FabricTree::set_window_active(
 
 ///|
 /// Update Light/Dark appearance.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_dark_mode(
   self : FabricTree[Handle],
   dark : Bool,
@@ -145,6 +151,7 @@ pub fn[Handle] FabricTree::set_dark_mode(
 
 ///|
 /// Update the active `DesignSystemSpec` (e.g. switching `default` / `shadcn` / `8bit`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_design_system(
   self : FabricTree[Handle],
   design : @TailwindTokens.DesignSystemSpec,
@@ -158,6 +165,7 @@ pub fn[Handle] FabricTree::set_design_system(
 
 ///|
 /// Update root viewport size and backing scale factor.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_viewport(
   self : FabricTree[Handle],
   width : Double,
@@ -177,6 +185,7 @@ pub fn[Handle] FabricTree::set_viewport(
 
 ///|
 /// Update reduce-motion preference.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_reduce_motion(
   self : FabricTree[Handle],
   reduce : Bool,
@@ -190,6 +199,7 @@ pub fn[Handle] FabricTree::set_reduce_motion(
 
 ///|
 /// Update right-to-left layout direction.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_rtl(
   self : FabricTree[Handle],
   rtl : Bool,
@@ -203,6 +213,7 @@ pub fn[Handle] FabricTree::set_rtl(
 
 ///|
 /// Return the current safe-area insets `(top, right, bottom, left)` in points.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::safe_area(
   self : FabricTree[Handle],
 ) -> (Double, Double, Double, Double) {
@@ -212,6 +223,7 @@ pub fn[Handle] FabricTree::safe_area(
 ///|
 /// Update safe-area insets `(top, right, bottom, left)` in points (clamped `>= 0.0`).
 /// Triggers an incremental restyle pass that skips all nodes without `TW_DEP_SAFE_AREA`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_safe_area(
   self : FabricTree[Handle],
   top : Double,
@@ -250,12 +262,14 @@ pub fn[Handle] FabricTree::set_safe_area(
 
 ///|
 /// Return `true` when the tree has uncommitted mutations.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::is_dirty(self : FabricTree[Handle]) -> Bool {
   self.tree_dirty
 }
 
 ///|
 /// Return `true` when active CSS transitions require display frame ticks.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::has_active_transitions(
   self : FabricTree[Handle],
 ) -> Bool {
@@ -264,6 +278,7 @@ pub fn[Handle] FabricTree::has_active_transitions(
 
 ///|
 /// Return the resolved `NodeVisuals` for `node_id` (for diagnostics & tests).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::visuals_of(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -273,6 +288,7 @@ pub fn[Handle] FabricTree::visuals_of(
 
 ///|
 /// Return the current `@Tailwind.TW_STATE_*` bitmask for `node_id` (for diagnostics & tests).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::states_of(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -282,6 +298,7 @@ pub fn[Handle] FabricTree::states_of(
 
 ///|
 /// Return the materialized backend handle of `node_id`, or `None` if elided (virtual).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::handle_of(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -294,6 +311,7 @@ pub fn[Handle] FabricTree::handle_of(
 
 ///|
 /// Return the last committed layout frame of `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::frame_of(
   self : FabricTree[Handle],
   node_id : Int32,

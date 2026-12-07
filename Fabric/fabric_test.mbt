@@ -1,4 +1,5 @@
 ///|
+#warnings("-deprecated")
 test "FabricTree in-place view flattening elides pure layout View and materializes on bg" {
   let mock = @Fabric.MockFabricBackend::new()
   let tree = @Fabric.FabricTree::new(
@@ -33,6 +34,7 @@ test "FabricTree in-place view flattening elides pure layout View and materializ
 }
 
 ///|
+#warnings("-deprecated")
 test "FabricTree + Reconciler LiveTree: auto_flush=false coalescing, keep_alive, dual-mode chrome & transitions" {
   let mock = @Fabric.MockFabricBackend::new()
   let tree = @Fabric.FabricTree::new(
@@ -102,6 +104,7 @@ test "FabricTree + Reconciler LiveTree: auto_flush=false coalescing, keep_alive,
 }
 
 ///|
+#warnings("-deprecated")
 test "FabricTree insert_before preserves sibling anchor and destroy_node clears ancestor focus_within" {
   let mock = @Fabric.MockFabricBackend::new()
   let tree = @Fabric.FabricTree::new(

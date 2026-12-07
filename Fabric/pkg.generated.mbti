@@ -390,12 +390,14 @@ pub(all) struct EstimatedEntry {
   est_h : Double
 }
 
+#deprecated
 pub struct FabricBackend[Handle] {
   alloc_handle : (Int32, PrimitiveKind) -> Handle
   apply_batch : (ArrayView[MountOp[Handle]]) -> Unit
   measure_leaf : (Int32, Handle, PrimitiveKind, Double, Double) -> @Taffy.Size
   blur : (Int32, Handle) -> Unit
 }
+#deprecated
 pub fn[Handle] FabricBackend::make(alloc_handle~ : (Int32, PrimitiveKind) -> Handle, apply_batch~ : (ArrayView[MountOp[Handle]]) -> Unit, measure_leaf? : (Int32, Handle, PrimitiveKind, Double, Double) -> @Taffy.Size, blur? : (Int32, Handle) -> Unit) -> Self[Handle]
 
 #alias(HostRing)
@@ -439,6 +441,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_scoped_keymap(Self[D], Int32, A
 pub fn[D : ToolkitDriver] FabricCoordinator::step_display_frame(Self[D], Double) -> DisplayFrameSummary
 pub fn[D] FabricCoordinator::take_guest_events(Self[D]) -> Array[GuestEvent]
 
+#deprecated
 #derive(Eq, @debug.Debug)
 pub(all) enum FabricEvent {
   Press
@@ -448,13 +451,16 @@ pub(all) enum FabricEvent {
   Custom(String)
 }
 
+#deprecated
 #derive(Eq, @debug.Debug)
 pub(all) struct FabricNodeSpec {
   kind : PrimitiveKind
   chrome : @FabricStyle.ChromeMode?
 }
+#deprecated
 pub fn FabricNodeSpec::make(PrimitiveKind, chrome? : @FabricStyle.ChromeMode) -> Self
 
+#deprecated
 #derive(Eq, @debug.Debug)
 pub(all) enum FabricProp {
   ClassName(String)
@@ -471,44 +477,81 @@ pub(all) enum FabricProp {
   Selected(Bool)
 }
 
+#deprecated
 pub struct FabricTree[Handle] {
   // private fields
 }
+#deprecated
 pub fn[Handle : Eq] FabricTree::commit(Self[Handle]) -> Int32
+#deprecated
 pub fn[Handle] FabricTree::create_node(Self[Handle], PrimitiveKind, chrome? : @FabricStyle.ChromeMode) -> Int32
+#deprecated
 pub fn[Handle] FabricTree::destroy_node(Self[Handle], Int32) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::frame_of(Self[Handle], Int32) -> @Taffy.Rect?
+#deprecated
 pub fn[Handle] FabricTree::handle_of(Self[Handle], Int32) -> Handle?
+#deprecated
 pub fn[Handle] FabricTree::has_active_transitions(Self[Handle]) -> Bool
+#deprecated
 pub fn[Handle] FabricTree::insert_before(Self[Handle], Int32, Int32, Int32?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::is_dirty(Self[Handle]) -> Bool
+#deprecated
 pub fn[Handle] FabricTree::new(FabricBackend[Handle], design? : @TailwindTokens.DesignSystemSpec, viewport_w? : Double, viewport_h? : Double, scale_factor? : Double) -> Self[Handle]
+#deprecated
 pub fn[Handle : Eq] FabricTree::reconciler_host(Self[Handle]) -> @Reconciler.ReconcilerHost[Int32, FabricNodeSpec, FabricProp, FabricEvent]
+#deprecated
 pub fn[Handle] FabricTree::remove_child(Self[Handle], Int32, Int32) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::root_id(Self[Handle]) -> Int32
+#deprecated
 pub fn[Handle] FabricTree::safe_area(Self[Handle]) -> (Double, Double, Double, Double)
+#deprecated
 pub fn[Handle] FabricTree::set_base_class(Self[Handle], Int32, StringView) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_base_patch(Self[Handle], Int32, @FabricStyle.StylePatch?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_chrome_mode(Self[Handle], Int32, @FabricStyle.ChromeMode?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_class(Self[Handle], Int32, StringView) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_dark_mode(Self[Handle], Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_design_system(Self[Handle], @TailwindTokens.DesignSystemSpec) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_events(Self[Handle], Int32, ArrayView[String]) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_focused(Self[Handle], Int32?, via_keyboard? : Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_hovered(Self[Handle], Int32?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_inline_patch(Self[Handle], Int32, @FabricStyle.StylePatch?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_input(Self[Handle], Int32, value? : StringView, placeholder? : StringView, editable? : Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_node_state_flag(Self[Handle], Int32, UInt32, Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_pressed(Self[Handle], Int32?) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_reduce_motion(Self[Handle], Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_rtl(Self[Handle], Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_safe_area(Self[Handle], Double, Double, Double, Double) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_text(Self[Handle], Int32, StringView) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_viewport(Self[Handle], Double, Double, scale_factor? : Double) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::set_window_active(Self[Handle], Bool) -> Unit
+#deprecated
 pub fn[Handle] FabricTree::states_of(Self[Handle], Int32) -> UInt32?
+#deprecated
 pub fn[Handle] FabricTree::step_frame(Self[Handle], Double) -> Int32
+#deprecated
 pub fn[Handle] FabricTree::style_engine(Self[Handle]) -> @FabricStyle.StyleEngine
+#deprecated
 pub fn[Handle] FabricTree::visuals_of(Self[Handle], Int32) -> @FabricStyle.NodeVisuals?
 
 #derive(Eq, @debug.Debug)
@@ -755,15 +798,23 @@ pub(all) struct MeasuredResult {
   height : Double
 }
 
+#deprecated
 pub struct MockFabricBackend {
   // private fields
 }
+#deprecated
 pub fn MockFabricBackend::batch_count(Self) -> Int32
+#deprecated
 pub fn MockFabricBackend::blurred_ids(Self) -> Array[Int32]
+#deprecated
 pub fn MockFabricBackend::frame_of_handle(Self, Int32) -> @Taffy.Rect?
+#deprecated
 pub fn MockFabricBackend::live_count(Self) -> Int32
+#deprecated
 pub fn MockFabricBackend::new() -> Self
+#deprecated
 pub fn MockFabricBackend::recorded_ops(Self) -> Array[MountOp[Int32]]
+#deprecated
 pub fn MockFabricBackend::to_backend(Self) -> FabricBackend[Int32]
 
 #derive(Eq, @debug.Debug)
@@ -773,6 +824,7 @@ pub(all) enum ModalAnimation {
   None_
 }
 
+#deprecated
 #derive(Eq, @debug.Debug)
 pub(all) enum MountOp[Handle] {
   Create(Int32, Handle, PrimitiveKind)
@@ -899,6 +951,7 @@ pub(all) enum PlatformKind {
 pub fn PlatformKind::is_apple(Self) -> Bool
 pub fn PlatformKind::is_desktop(Self) -> Bool
 
+#deprecated
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum PrimitiveKind {
   Root
@@ -915,7 +968,9 @@ pub(all) enum PrimitiveKind {
   SystemControl(@FabricStyle.SystemWidgetKind)
   Custom(String)
 }
+#deprecated
 pub fn PrimitiveKind::default_chrome(Self) -> @FabricStyle.ChromeMode
+#deprecated
 pub fn PrimitiveKind::is_leaf(Self) -> Bool
 
 #derive(Eq, @debug.Debug)

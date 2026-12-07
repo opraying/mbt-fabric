@@ -5,6 +5,7 @@
 
 ///|
 /// Build a `@Reconciler.ReconcilerHost` driving `self`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle : Eq] FabricTree::reconciler_host(
   self : FabricTree[Handle],
 ) -> @Reconciler.ReconcilerHost[Int32, FabricNodeSpec, FabricProp, FabricEvent] {

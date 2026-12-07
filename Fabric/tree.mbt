@@ -52,6 +52,7 @@ priv struct ShadowNode[Handle] {
 ///|
 /// Cross-platform retained UI scheduler bridging `opraying/reconciler`, `FabricStyle`,
 /// `opraying/taffy`, and any `FabricBackend[Handle]`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub struct FabricTree[Handle] {
   priv backend : FabricBackend[Handle]
   priv style_engine : @FabricStyle.StyleEngine
@@ -80,6 +81,7 @@ pub struct FabricTree[Handle] {
 
 ///|
 /// Create a new `FabricTree[Handle]` with a root container node (`id = 1`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::new(
   backend : FabricBackend[Handle],
   design? : @TailwindTokens.DesignSystemSpec,
@@ -169,12 +171,14 @@ pub fn[Handle] FabricTree::new(
 
 ///|
 /// Return the root shadow node ID (`1`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::root_id(self : FabricTree[Handle]) -> Int32 {
   self.root_id_val
 }
 
 ///|
 /// Return the active `StyleEngine` reference.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::style_engine(
   self : FabricTree[Handle],
 ) -> @FabricStyle.StyleEngine {
@@ -183,6 +187,7 @@ pub fn[Handle] FabricTree::style_engine(
 
 ///|
 /// Allocate a new shadow node of `kind` and return its unique ID.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::create_node(
   self : FabricTree[Handle],
   kind : PrimitiveKind,
@@ -240,6 +245,7 @@ pub fn[Handle] FabricTree::create_node(
 
 ///|
 /// Insert `child_id` into `parent_id` before `anchor_id` (or append when `None`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::insert_before(
   self : FabricTree[Handle],
   parent_id : Int32,
@@ -277,6 +283,7 @@ pub fn[Handle] FabricTree::insert_before(
 
 ///|
 /// Detach `child_id` from `parent_id` without destroying it (supports reparenting and `keep_alive`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::remove_child(
   self : FabricTree[Handle],
   parent_id : Int32,
@@ -299,6 +306,7 @@ pub fn[Handle] FabricTree::remove_child(
 
 ///|
 /// Permanently destroy `node_id` and schedule destruction of its materialized handle (if any).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::destroy_node(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -334,6 +342,7 @@ pub fn[Handle] FabricTree::destroy_node(
 
 ///|
 /// Set the Tailwind utility `class_str` on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_class(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -349,6 +358,7 @@ pub fn[Handle] FabricTree::set_class(
 
 ///|
 /// Set lowest-priority `base_class` on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_base_class(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -364,6 +374,7 @@ pub fn[Handle] FabricTree::set_base_class(
 
 ///|
 /// Set lowest-priority typed `base_patch` on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_base_patch(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -378,6 +389,7 @@ pub fn[Handle] FabricTree::set_base_patch(
 
 ///|
 /// Set highest-priority inline `inline_patch` on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_inline_patch(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -392,6 +404,7 @@ pub fn[Handle] FabricTree::set_inline_patch(
 
 ///|
 /// Override `ChromeMode` (`Styled` vs `System`) on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_chrome_mode(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -406,6 +419,7 @@ pub fn[Handle] FabricTree::set_chrome_mode(
 
 ///|
 /// Set plain text content on a `Text` or `SystemControl` node.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_text(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -426,6 +440,7 @@ pub fn[Handle] FabricTree::set_text(
 
 ///|
 /// Set input control properties (`value`, `placeholder`, `editable`).
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_input(
   self : FabricTree[Handle],
   node_id : Int32,
@@ -451,6 +466,7 @@ pub fn[Handle] FabricTree::set_input(
 
 ///|
 /// Set event listener names registered on `node_id`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn[Handle] FabricTree::set_events(
   self : FabricTree[Handle],
   node_id : Int32,

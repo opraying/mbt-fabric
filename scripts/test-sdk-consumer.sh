@@ -55,15 +55,176 @@ EOF
 
 cat > "${DEMO}/main.mbt" <<'EOF'
 ///|
+struct SmokeDriver {
+  mut created : Int32
+  mut patched : Int32
+  mut framed : Int32
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn platform_kind(_self) {
+  @Fabric.PlatformKind::MacOS
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn create_node(
+  self,
+  _id,
+  _kind,
+) {
+  self.created += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn mount_node(
+  _self,
+  _parent,
+  _child,
+  _before,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn unmount_node(
+  _self,
+  _id,
+  _destroy,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn patch_node_props(
+  self,
+  _id,
+  _patch,
+) {
+  self.patched += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn apply_layout_and_transform(
+  self,
+  _id,
+  _frame,
+  _transform,
+  _opacity,
+) {
+  self.framed += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn measure_text(
+  _self,
+  _text,
+  _font_size,
+  _font_weight,
+  _max_width,
+) {
+  (64.0, 20.0)
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn viewport_metrics(_self) {
+  (390.0, 844.0, 3.0)
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn set_scroll_state(
+  _self,
+  _id,
+  _ox,
+  _oy,
+  _z,
+  _cw,
+  _ch,
+  _ia,
+  _iv,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn apply_nav_layer(_self, _op) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn present_overlay(_self, _op) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn configure_input_and_focus(
+  _self,
+  _focus_id,
+  _focus_scope,
+  _keymap_active_count,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn sync_ax_node(
+  _self,
+  _id,
+  _patch,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for SmokeDriver with fn request_display_frame(
+  _self,
+  _active,
+  _now_ms,
+) {
+  ()
+}
+
+///|
 fn main {
-  let mock = @Fabric.MockFabricBackend::new()
-  let tree = @Fabric.FabricTree::new(mock.to_backend())
-  let root = tree.root_id()
-  let btn = tree.create_node(@Fabric.PrimitiveKind::SystemControl(@FabricStyle.SystemWidgetKind::Button(@FabricStyle.SystemButtonBezel::AccentPush)))
-  tree.set_class(btn, "px-4 py-2 text-sm")
-  tree.insert_before(root, btn, None)
-  let ops = tree.commit()
-  println("mbt-fabric sdk consumer: ok (ops=" + ops.to_string() + ", live=" + mock.live_count().to_string() + ")")
+  let engine = @FabricStyle.StyleEngine::new()
+  let ctx = @FabricStyle.InheritedContext::default().with_safe_area(
+    59.0, 0.0, 34.0, 0.0,
+  )
+  let resolved = engine.resolve(
+    class_str="px-4 py-2 pt-safe bg-blue-600 text-white rounded-lg",
+    inherited=ctx,
+  )
+  let (vpatch, _) = @FabricStyle.diff_visuals(None, resolved.visuals)
+  let (props, _) = @Fabric.visual_patch_to_view_props(
+    None,
+    resolved.visuals,
+    vpatch,
+  )
+  let drv : SmokeDriver = { created: 0, patched: 0, framed: 0 }
+  let coord = @Fabric.FabricCoordinator::new(drv)
+  coord.create_node(2, @Fabric.ViewKind::View)
+  coord.insert_node(1, 2)
+  coord.patch_props(2, props)
+  coord.set_layout_frame(
+    2,
+    @Fabric.Rect::new(
+      x=0.0,
+      y=0.0,
+      w=390.0,
+      h=resolved.layout.padding.top + 32.0,
+    ),
+  )
+  ignore(coord.step_display_frame(16.0))
+  println(
+    "mbt-fabric sdk consumer: ok (created=" +
+    drv.created.to_string() +
+    ", patched=" +
+    drv.patched.to_string() +
+    ", framed=" +
+    drv.framed.to_string() +
+    ", pad_top=" +
+    resolved.layout.padding.top.to_string() +
+    ")",
+  )
 }
 EOF
 

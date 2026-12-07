@@ -1,5 +1,6 @@
 ///|
 /// Headless in-memory `FabricBackend[Int32]` for deterministic unit & integration tests.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub struct MockFabricBackend {
   priv mut next_handle : Int32
   priv live_handles : Map[Int32, PrimitiveKind]
@@ -12,6 +13,7 @@ pub struct MockFabricBackend {
 
 ///|
 /// Create a new `MockFabricBackend`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::new() -> MockFabricBackend {
   {
     next_handle: 100,
@@ -26,18 +28,21 @@ pub fn MockFabricBackend::new() -> MockFabricBackend {
 
 ///|
 /// Return the number of currently live materialized native handles.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::live_count(self : MockFabricBackend) -> Int32 {
   self.live_handles.length()
 }
 
 ///|
 /// Return the number of submitted `MountBatch`es.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::batch_count(self : MockFabricBackend) -> Int32 {
   self.batches
 }
 
 ///|
 /// Return all recorded `MountOp`s across commits.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::recorded_ops(
   self : MockFabricBackend,
 ) -> Array[MountOp[Int32]] {
@@ -46,6 +51,7 @@ pub fn MockFabricBackend::recorded_ops(
 
 ///|
 /// Return the last frame applied to `handle`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::frame_of_handle(
   self : MockFabricBackend,
   handle : Int32,
@@ -55,12 +61,14 @@ pub fn MockFabricBackend::frame_of_handle(
 
 ///|
 /// Return the list of node IDs passed to `blur`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::blurred_ids(self : MockFabricBackend) -> Array[Int32] {
   self.blurred
 }
 
 ///|
 /// Convert `MockFabricBackend` into a `FabricBackend[Int32]`.
+#deprecated("use FabricCoordinator + ToolkitDriver", skip_current_package=true)
 pub fn MockFabricBackend::to_backend(
   self : MockFabricBackend,
 ) -> FabricBackend[Int32] {
