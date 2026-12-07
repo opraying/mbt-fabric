@@ -202,6 +202,53 @@ pub fn[Handle] FabricTree::set_rtl(
 }
 
 ///|
+/// Return the current safe-area insets `(top, right, bottom, left)` in points.
+pub fn[Handle] FabricTree::safe_area(
+  self : FabricTree[Handle],
+) -> (Double, Double, Double, Double) {
+  self.safe_area
+}
+
+///|
+/// Update safe-area insets `(top, right, bottom, left)` in points (clamped `>= 0.0`).
+/// Triggers an incremental restyle pass that skips all nodes without `TW_DEP_SAFE_AREA`.
+pub fn[Handle] FabricTree::set_safe_area(
+  self : FabricTree[Handle],
+  top : Double,
+  right : Double,
+  bottom : Double,
+  left : Double,
+) -> Unit {
+  let next = (
+    if top > 0.0 {
+      top
+    } else {
+      0.0
+    },
+    if right > 0.0 {
+      right
+    } else {
+      0.0
+    },
+    if bottom > 0.0 {
+      bottom
+    } else {
+      0.0
+    },
+    if left > 0.0 {
+      left
+    } else {
+      0.0
+    },
+  )
+  if self.safe_area != next {
+    self.safe_area = next
+    self.global_env_dirty = true
+    self.tree_dirty = true
+  }
+}
+
+///|
 /// Return `true` when the tree has uncommitted mutations.
 pub fn[Handle] FabricTree::is_dirty(self : FabricTree[Handle]) -> Bool {
   self.tree_dirty

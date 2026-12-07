@@ -494,6 +494,7 @@ fn finalize_resolved_style(
     viewport_h=inherited.viewport_h,
     parent_space_x?,
     parent_space_y?,
+    safe_area=inherited.safe_area,
   )
   let visuals : NodeVisuals = {
     chrome_mode,

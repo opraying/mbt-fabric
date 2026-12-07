@@ -67,6 +67,7 @@ pub struct FabricTree[Handle] {
   priv mut window_active : Bool
   priv mut reduce_motion : Bool
   priv mut rtl : Bool
+  priv mut safe_area : (Double, Double, Double, Double)
   priv mut hovered_id : Int32?
   priv mut pressed_id : Int32?
   priv mut focused_id : Int32?
@@ -154,6 +155,7 @@ pub fn[Handle] FabricTree::new(
     window_active: true,
     reduce_motion: false,
     rtl: false,
+    safe_area: (0.0, 0.0, 0.0, 0.0),
     hovered_id: None,
     pressed_id: None,
     focused_id: None,

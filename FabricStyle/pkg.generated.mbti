@@ -9,9 +9,11 @@ import {
 }
 
 // Values
-pub const DYNAMIC_DEPS_MASK : UInt32 = 8191
+pub const DYNAMIC_DEPS_MASK : UInt32 = 16383
 
 pub const STATE_WINDOW_INACTIVE : UInt32 = 0x100000
+
+pub const TW_DEP_SAFE_AREA : UInt32 = 8192
 
 pub fn can_elide_view(NodeVisuals, has_events? : Bool, tracked_states? : UInt32) -> Bool
 
@@ -25,7 +27,7 @@ pub fn merge_classes(StringView, StringView) -> String
 
 pub fn resolve_system_chrome(SystemChromeSpec, Double?, @TailwindTokens.RgbaColor?, String?, TextVisuals, Bool, Bool, explicit_tint? : @TailwindTokens.RgbaColor, explicit_control_size? : ControlSize) -> SystemWidgetVisuals
 
-pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_patch? : StylePatch, default_row? : Bool, rtl? : Bool, viewport_w? : Double, viewport_h? : Double, parent_space_x? : Double, parent_space_y? : Double) -> @Taffy.LayoutStyle
+pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_patch? : StylePatch, default_row? : Bool, rtl? : Bool, viewport_w? : Double, viewport_h? : Double, parent_space_x? : Double, parent_space_y? : Double, safe_area? : (Double, Double, Double, Double)) -> @Taffy.LayoutStyle
 
 // Errors
 
@@ -76,6 +78,7 @@ pub fn CursorMode::parse(StringView) -> Self?
 pub fn CursorMode::to_code(Self) -> Int32
 pub fn CursorMode::to_css(Self) -> String
 
+#alias(StyleContext)
 #derive(Eq, @debug.Debug)
 pub(all) struct InheritedContext {
   text_color : @TailwindTokens.RgbaColor
@@ -93,9 +96,11 @@ pub(all) struct InheritedContext {
   viewport_w : Double
   viewport_h : Double
   container_w : Double
+  safe_area : (Double, Double, Double, Double)
   custom_props : Map[String, String]
 }
 pub fn InheritedContext::default() -> Self
+pub fn InheritedContext::with_safe_area(Self, Double, Double, Double, Double) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NodeVisuals {
@@ -261,6 +266,7 @@ pub fn StyleEngine::resolve_touch_action(Self, StringView, inherited? : Inherite
 pub fn StyleEngine::resolve_user_select(Self, StringView, inherited? : InheritedContext, states? : UInt32) -> UserSelectMode
 pub fn StyleEngine::set_design(Self, @TailwindTokens.DesignSystemSpec) -> Unit
 pub fn StyleEngine::should_restyle(Self, StringView, @Tailwind.TwContext, @Tailwind.TwContext, window_active_changed? : Bool) -> Bool
+pub fn StyleEngine::should_restyle_context(Self, StringView, InheritedContext, InheritedContext, states? : UInt32, position? : UInt32) -> Bool
 pub fn StyleEngine::tracked_states(Self, StringView) -> UInt32
 
 #derive(Eq, @debug.Debug)

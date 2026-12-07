@@ -16,6 +16,7 @@ pub fn to_taffy_style(
   viewport_h~ : Double = 768.0,
   parent_space_x? : Double,
   parent_space_y? : Double,
+  safe_area~ : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0),
 ) -> @Taffy.LayoutStyle {
   let effective_base = mask_base_patch_by_inline(base_patch, inline_patch)
   let base = @Taffy.LayoutStyle::default()
@@ -152,6 +153,65 @@ pub fn to_taffy_style(
         @Taffy.Dimension::length(cur_pad.left),
       ),
     })
+  }
+  // Additive safe-area padding insets (`p-safe`, `px-safe`, `py-safe`, `pt-safe`, `pr-safe`, `pb-safe`, `pl-safe`).
+  if resolved.has_safe_area_padding() && safe_area != (0.0, 0.0, 0.0, 0.0) {
+    let sa_t = if resolved.safe_area_top && safe_area.0 > 0.0 {
+      safe_area.0
+    } else {
+      0.0
+    }
+    let sa_r = if resolved.safe_area_right && safe_area.1 > 0.0 {
+      safe_area.1
+    } else {
+      0.0
+    }
+    let sa_b = if resolved.safe_area_bottom && safe_area.2 > 0.0 {
+      safe_area.2
+    } else {
+      0.0
+    }
+    let sa_l = if resolved.safe_area_left && safe_area.3 > 0.0 {
+      safe_area.3
+    } else {
+      0.0
+    }
+    if sa_t > 0.0 || sa_r > 0.0 || sa_b > 0.0 || sa_l > 0.0 {
+      let next_pad : @Taffy.Edges = {
+        top: st.padding.top + sa_t,
+        right: st.padding.right + sa_r,
+        bottom: st.padding.bottom + sa_b,
+        left: st.padding.left + sa_l,
+      }
+      st.padding = next_pad
+      match st.padding_dim {
+        Some(pd) =>
+          st.padding_dim = Some({
+            top: if sa_t > 0.0 && !(resolved.padding_top is Some(Percent(_))) {
+              @Taffy.Dimension::length(next_pad.top)
+            } else {
+              pd.top
+            },
+            right: if sa_r > 0.0 && !(p_right_len is Some(Percent(_))) {
+              @Taffy.Dimension::length(next_pad.right)
+            } else {
+              pd.right
+            },
+            bottom: if sa_b > 0.0 &&
+              !(resolved.padding_bottom is Some(Percent(_))) {
+              @Taffy.Dimension::length(next_pad.bottom)
+            } else {
+              pd.bottom
+            },
+            left: if sa_l > 0.0 && !(p_left_len is Some(Percent(_))) {
+              @Taffy.Dimension::length(next_pad.left)
+            } else {
+              pd.left
+            },
+          })
+        None => ()
+      }
+    }
   }
   // Margin (with logical start/end and auto).
   let m_left_len = if rtl {

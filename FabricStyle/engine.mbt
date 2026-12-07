@@ -262,3 +262,50 @@ pub fn StyleEngine::should_restyle(
   let deps = entry.normal_compiled.deps | inactive_deps
   (deps & diff) != 0U
 }
+
+///|
+/// Fast O(1) filter determining whether `class_str` needs re-evaluation when
+/// transitioning from `prev` to `next` `InheritedContext` / `StyleContext`
+/// (including `safe_area`, dark mode, viewport/container breakpoints, RTL,
+/// reduce-motion, `currentColor`, and `window_active`).
+pub fn StyleEngine::should_restyle_context(
+  self : StyleEngine,
+  class_str : StringView,
+  prev : InheritedContext,
+  next : InheritedContext,
+  states~ : UInt32 = 0U,
+  position~ : UInt32 = 0U,
+) -> Bool {
+  let prev_ctx : @Tailwind.TwContext = {
+    ..@Tailwind.TwContext::default(),
+    dark: prev.dark,
+    window_width: prev.viewport_w,
+    window_height: prev.viewport_h,
+    container_width: prev.container_w,
+    rtl: prev.rtl,
+    reduce_motion: prev.reduce_motion,
+    states,
+    position,
+    current_color: prev.text_color.to_u32(),
+    safe_area: prev.safe_area,
+  }
+  let next_ctx : @Tailwind.TwContext = {
+    ..@Tailwind.TwContext::default(),
+    dark: next.dark,
+    window_width: next.viewport_w,
+    window_height: next.viewport_h,
+    container_width: next.container_w,
+    rtl: next.rtl,
+    reduce_motion: next.reduce_motion,
+    states,
+    position,
+    current_color: next.text_color.to_u32(),
+    safe_area: next.safe_area,
+  }
+  self.should_restyle(
+    class_str,
+    prev_ctx,
+    next_ctx,
+    window_active_changed=prev.window_active != next.window_active,
+  )
+}

@@ -64,6 +64,7 @@ fn inherited_to_tw_ctx(
     states,
     position: pos_bits,
     current_color: inh.text_color.to_u32(),
+    safe_area: inh.safe_area,
   }
 }
 
@@ -119,7 +120,13 @@ fn[Handle] FabricTree::resolve_styles_pass(
           node.resolved_visuals.chrome_mode == @FabricStyle.ChromeMode::Styled &&
           node.base_patch is None &&
           node.inline_patch is None &&
-          node_id != self.root_id_val {
+          (
+            node_id != self.root_id_val ||
+            (
+              prev_inh.viewport_w == inherited.viewport_w &&
+              prev_inh.viewport_h == inherited.viewport_h
+            )
+          ) {
           let prev_ctx = inherited_to_tw_ctx(prev_inh, node.states, pos_bits)
           let next_ctx = inherited_to_tw_ctx(inherited, node.states, pos_bits)
           let win_changed = prev_inh.window_active != inherited.window_active
@@ -147,6 +154,7 @@ fn[Handle] FabricTree::resolve_styles_pass(
               viewport_w: inherited.viewport_w,
               viewport_h: inherited.viewport_h,
               container_w: inherited.container_w,
+              safe_area: inherited.safe_area,
             }
           }
         }
@@ -440,6 +448,7 @@ pub fn[Handle : Eq] FabricTree::commit(self : FabricTree[Handle]) -> Int32 {
     viewport_w: self.viewport_w,
     viewport_h: self.viewport_h,
     container_w: self.viewport_w,
+    safe_area: self.safe_area,
   }
   self.resolve_styles_pass(
     self.root_id_val,

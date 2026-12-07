@@ -3,7 +3,7 @@
 
 name = "opraying/fabric"
 
-version = "0.4.4"
+version = "0.4.5"
 
 repository = "https://github.com/opraying/mbt-fabric"
 
@@ -32,5 +32,5 @@ import {
   "opraying/reactive@0.1.2",
   "opraying/reconciler@0.1.1",
   "opraying/taffy@0.3.3",
-  "opraying/tailwind@0.3.4",
+  "opraying/tailwind@0.3.5",
 }

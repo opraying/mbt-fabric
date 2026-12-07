@@ -486,6 +486,7 @@ pub fn[Handle] FabricTree::new(FabricBackend[Handle], design? : @TailwindTokens.
 pub fn[Handle : Eq] FabricTree::reconciler_host(Self[Handle]) -> @Reconciler.ReconcilerHost[Int32, FabricNodeSpec, FabricProp, FabricEvent]
 pub fn[Handle] FabricTree::remove_child(Self[Handle], Int32, Int32) -> Unit
 pub fn[Handle] FabricTree::root_id(Self[Handle]) -> Int32
+pub fn[Handle] FabricTree::safe_area(Self[Handle]) -> (Double, Double, Double, Double)
 pub fn[Handle] FabricTree::set_base_class(Self[Handle], Int32, StringView) -> Unit
 pub fn[Handle] FabricTree::set_base_patch(Self[Handle], Int32, @FabricStyle.StylePatch?) -> Unit
 pub fn[Handle] FabricTree::set_chrome_mode(Self[Handle], Int32, @FabricStyle.ChromeMode?) -> Unit
@@ -501,6 +502,7 @@ pub fn[Handle] FabricTree::set_node_state_flag(Self[Handle], Int32, UInt32, Bool
 pub fn[Handle] FabricTree::set_pressed(Self[Handle], Int32?) -> Unit
 pub fn[Handle] FabricTree::set_reduce_motion(Self[Handle], Bool) -> Unit
 pub fn[Handle] FabricTree::set_rtl(Self[Handle], Bool) -> Unit
+pub fn[Handle] FabricTree::set_safe_area(Self[Handle], Double, Double, Double, Double) -> Unit
 pub fn[Handle] FabricTree::set_text(Self[Handle], Int32, StringView) -> Unit
 pub fn[Handle] FabricTree::set_viewport(Self[Handle], Double, Double, scale_factor? : Double) -> Unit
 pub fn[Handle] FabricTree::set_window_active(Self[Handle], Bool) -> Unit

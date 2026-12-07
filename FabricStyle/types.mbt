@@ -3,6 +3,10 @@
 pub const STATE_WINDOW_INACTIVE : UInt32 = 0x100000U
 
 ///|
+/// Dependency bitmask for safe-area padding utilities (`p-safe`, `px-safe`, `py-safe`, `pt-safe`, `pr-safe`, `pb-safe`, `pl-safe`, `ps-safe`, `pe-safe`).
+pub const TW_DEP_SAFE_AREA : UInt32 = @Tailwind.TW_DEP_SAFE_AREA
+
+///|
 /// Dynamic dependency bitmask covering all runtime-varying Tailwind variant inputs.
 pub const DYNAMIC_DEPS_MASK : UInt32 = @Tailwind.TW_DEP_DARK |
   @Tailwind.TW_DEP_WIDTH |
@@ -16,7 +20,8 @@ pub const DYNAMIC_DEPS_MASK : UInt32 = @Tailwind.TW_DEP_DARK |
   @Tailwind.TW_DEP_THEME |
   @Tailwind.TW_DEP_CURRENT_COLOR |
   @Tailwind.TW_DEP_DATA |
-  @Tailwind.TW_DEP_CONTAINER
+  @Tailwind.TW_DEP_CONTAINER |
+  @Tailwind.TW_DEP_SAFE_AREA
 
 ///|
 /// Native OS control size scale (maps to AppKit `NSControlSize`, UIKit/GTK/Win32 compact/regular/large metrics).
@@ -451,11 +456,16 @@ pub(all) struct InheritedContext {
   viewport_w : Double
   viewport_h : Double
   container_w : Double
+  safe_area : (Double, Double, Double, Double)
   custom_props : Map[String, String]
 }
 
 ///|
-/// Default `InheritedContext` (light mode, active window, `14.0pt` font, `1024x768` viewport).
+/// Alias for `InheritedContext` as the full style evaluation context flowing through `StyleEngine`.
+pub type StyleContext = InheritedContext
+
+///|
+/// Default `InheritedContext` (light mode, active window, `14.0pt` font, `1024x768` viewport, zero safe-area insets).
 pub fn InheritedContext::default() -> InheritedContext {
   {
     text_color: @TailwindTokens.RgbaColor::black(),
@@ -473,6 +483,43 @@ pub fn InheritedContext::default() -> InheritedContext {
     viewport_w: 1024.0,
     viewport_h: 768.0,
     container_w: 1024.0,
+    safe_area: (0.0, 0.0, 0.0, 0.0),
     custom_props: Map([]),
+  }
+}
+
+///|
+/// Return a copy of `self` with non-negative safe-area insets `(top, right, bottom, left)` in points.
+pub fn InheritedContext::with_safe_area(
+  self : InheritedContext,
+  top : Double,
+  right : Double,
+  bottom : Double,
+  left : Double,
+) -> InheritedContext {
+  {
+    ..self,
+    safe_area: (
+      if top > 0.0 {
+        top
+      } else {
+        0.0
+      },
+      if right > 0.0 {
+        right
+      } else {
+        0.0
+      },
+      if bottom > 0.0 {
+        bottom
+      } else {
+        0.0
+      },
+      if left > 0.0 {
+        left
+      } else {
+        0.0
+      },
+    ),
   }
 }
