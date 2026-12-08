@@ -86,12 +86,11 @@ fn lerp_color(
   b : @TailwindTokens.RgbaColor,
   t : Double,
 ) -> @TailwindTokens.RgbaColor {
-  let u = clamp01(t)
-  let r = lerp_double(a.r().to_double(), b.r().to_double(), u).round().to_int()
-  let g = lerp_double(a.g().to_double(), b.g().to_double(), u).round().to_int()
-  let bl = lerp_double(a.b().to_double(), b.b().to_double(), u).round().to_int()
-  let al = lerp_double(a.a().to_double(), b.a().to_double(), u).round().to_int()
-  @TailwindTokens.RgbaColor::rgba(r, g, bl, a=al)
+  let c = @Colors.Color::from_packed(a.to_u32()).lerp(
+    @Colors.Color::from_packed(b.to_u32()),
+    t,
+  )
+  @TailwindTokens.RgbaColor::from_u32(c.packed)
 }
 
 ///|

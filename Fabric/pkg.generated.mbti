@@ -3,6 +3,7 @@ package "opraying/fabric/Fabric"
 
 import {
   "moonbitlang/core/debug",
+  "opraying/colors/Colors",
   "opraying/fabric/FabricStyle",
   "opraying/tailwind/TailwindTokens",
 }
@@ -355,6 +356,8 @@ pub(all) struct ColorRGBA {
   b : Double
   a : Double
 }
+pub fn ColorRGBA::from_colors_rgba(@Colors.Rgba) -> Self
+pub fn ColorRGBA::to_colors_rgba(Self) -> @Colors.Rgba
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CompiledBinding {

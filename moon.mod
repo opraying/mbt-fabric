@@ -3,7 +3,7 @@
 
 name = "opraying/fabric"
 
-version = "0.5.3"
+version = "0.5.4"
 
 repository = "https://github.com/opraying/mbt-fabric"
 
@@ -29,6 +29,7 @@ supported_targets = "native+js"
 description = "Zero-FFI cross-platform retained UI shadow tree, 5-stage frame commit scheduler, and dual-mode (custom-styled + OS system-chrome) Tailwind v4 cascade & transition engine"
 
 import {
+  "opraying/colors@0.2.0",
   "opraying/taffy@0.3.4",
-  "opraying/tailwind@0.3.7",
+  "opraying/tailwind@0.3.8",
 }

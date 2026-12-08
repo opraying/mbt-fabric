@@ -5,44 +5,34 @@
 ///|
 /// Convert `@TailwindTokens.RgbaColor` into normalized `[0.0, 1.0]` `ColorRGBA`.
 pub fn rgba_to_color_rgba(c : @TailwindTokens.RgbaColor) -> ColorRGBA {
-  {
-    r: c.r().to_double() / 255.0,
-    g: c.g().to_double() / 255.0,
-    b: c.b().to_double() / 255.0,
-    a: c.a().to_double() / 255.0,
-  }
+  rgba_u32_to_color_rgba(c.to_u32())
 }
 
 ///|
 /// Convert a packed `0xRRGGBBAA` `UInt32` color into normalized `ColorRGBA`.
 pub fn rgba_u32_to_color_rgba(rgba : UInt32) -> ColorRGBA {
-  {
-    r: ((rgba >> 24) & 0xFFU).reinterpret_as_int().to_double() / 255.0,
-    g: ((rgba >> 16) & 0xFFU).reinterpret_as_int().to_double() / 255.0,
-    b: ((rgba >> 8) & 0xFFU).reinterpret_as_int().to_double() / 255.0,
-    a: (rgba & 0xFFU).reinterpret_as_int().to_double() / 255.0,
-  }
+  let c = @Colors.Rgba::from_packed(rgba)
+  { r: c.r, g: c.g, b: c.b, a: c.a, }
 }
 
 ///|
 /// Convert normalized `[0.0, 1.0]` `ColorRGBA` into `@TailwindTokens.RgbaColor`.
 pub fn color_rgba_to_rgba(c : ColorRGBA) -> @TailwindTokens.RgbaColor {
-  let clamp_u8 = fn(v : Double) -> Int32 {
-    let n = (v * 255.0).round().to_int()
-    if n < 0 {
-      0
-    } else if n > 255 {
-      255
-    } else {
-      n
-    }
-  }
-  @TailwindTokens.RgbaColor::rgba(
-    clamp_u8(c.r),
-    clamp_u8(c.g),
-    clamp_u8(c.b),
-    a=clamp_u8(c.a),
+  @TailwindTokens.RgbaColor::from_u32(
+    @Colors.Rgba::new(c.r, c.g, c.b, a=c.a).to_packed(),
   )
+}
+
+///|
+/// Convert normalized `ColorRGBA` into `@Colors.Rgba`.
+pub fn ColorRGBA::to_colors_rgba(self : ColorRGBA) -> @Colors.Rgba {
+  @Colors.Rgba::new(self.r, self.g, self.b, a=self.a)
+}
+
+///|
+/// Construct `ColorRGBA` from `@Colors.Rgba`.
+pub fn ColorRGBA::from_colors_rgba(c : @Colors.Rgba) -> ColorRGBA {
+  { r: c.r, g: c.g, b: c.b, a: c.a, }
 }
 
 ///|
