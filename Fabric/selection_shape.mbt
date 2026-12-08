@@ -134,17 +134,119 @@ fn build_run_polygon(
 }
 
 ///|
+/// Normalize a horizontal (or vertical) BiDi interval `[x0, x1]` to
+/// `(min(x0, x1), max(x0, x1))`, making selection and link hit-testing immune
+/// to RTL coordinate reversal (`x0 > x1`).
+pub fn normalize_bidi_interval(x0 : Double, x1 : Double) -> (Double, Double) {
+  if x0 <= x1 {
+    (x0, x1)
+  } else {
+    (x1, x0)
+  }
+}
+
+///|
+/// Return `true` when `x` falls within the normalized BiDi interval
+/// `[min(x0, x1), max(x0, x1)]` (empty zero-width intervals never match).
+pub fn bidi_interval_contains(x : Double, x0 : Double, x1 : Double) -> Bool {
+  let (lo, hi) = normalize_bidi_interval(x0, x1)
+  hi > lo && x >= lo && x <= hi
+}
+
+///|
+/// Normalize a `Rect` whose `w` or `h` may be negative due to RTL coordinate
+/// reversal (`x1 - x0 < 0`), returning a canonical positive-extent `Rect`.
+pub fn normalize_bidi_rect(rect : Rect) -> Rect {
+  let (x0, x1) = normalize_bidi_interval(rect.x, rect.x + rect.w)
+  let (y0, y1) = normalize_bidi_interval(rect.y, rect.y + rect.h)
+  Rect::new(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
+}
+
+///|
+/// Normalize a slice of BiDi `Rect`s so all widths and heights are non-negative.
+pub fn normalize_bidi_rects(rects : ArrayView[Rect]) -> Array[Rect] {
+  let out : Array[Rect] = Array(capacity=rects.length())
+  for r in rects {
+    out.push(normalize_bidi_rect(r))
+  }
+  out
+}
+
+///|
+/// Construct a normalized `Rect` from raw BiDi span endpoints `(x0, x1)` and
+/// vertical line bounds `(y, h)`.
+pub fn bidi_rect_from_span(
+  x0 : Double,
+  x1 : Double,
+  y : Double,
+  h : Double,
+) -> Rect {
+  let (lo, hi) = normalize_bidi_interval(x0, x1)
+  let (y0, y1) = normalize_bidi_interval(y, y + h)
+  Rect::new(x=lo, y=y0, w=hi - lo, h=y1 - y0)
+}
+
+///|
+/// Hit-test a pointer `(x, y)` against an inline link bounding span
+/// `(x0..x1, y0..y1)`, normalizing both axes with `min..max` so RTL runs where
+/// `x0 > x1` still hit-test accurately.
+pub fn bidi_link_hit_test(
+  x : Double,
+  y : Double,
+  x0 : Double,
+  x1 : Double,
+  y0 : Double,
+  y1 : Double,
+) -> Bool {
+  bidi_interval_contains(x, x0, x1) && bidi_interval_contains(y, y0, y1)
+}
+
+///|
+/// Compute the axis-aligned bounding box of a `SelectionPolygon`.
+pub fn selection_polygon_bounds(poly : SelectionPolygon) -> Rect {
+  if poly.corners.is_empty() {
+    return Rect::zero()
+  }
+  let mut min_x = poly.corners[0].x
+  let mut max_x = poly.corners[0].x
+  let mut min_y = poly.corners[0].y
+  let mut max_y = poly.corners[0].y
+  for c in poly.corners {
+    if c.x < min_x {
+      min_x = c.x
+    }
+    if c.x > max_x {
+      max_x = c.x
+    }
+    if c.y < min_y {
+      min_y = c.y
+    }
+    if c.y > max_y {
+      max_y = c.y
+    }
+  }
+  Rect::new(x=min_x, y=min_y, w=max_x - min_x, h=max_y - min_y)
+}
+
+///|
 /// Build continuous rounded-corner selection polygons from line `rects`.
-/// Adjacent lines that overlap horizontally with vertical gap `<= 0.5 * min(h1, h2)`
-/// are snapped to their midline and merged into a single bubble-like polygon.
+/// Incoming rects are BiDi-normalized (`min..max`) so RTL reversed spans never
+/// produce degenerate polygons. Adjacent lines that overlap horizontally with
+/// vertical gap `<= 0.5 * min(h1, h2)` are snapped to their midline and merged.
 pub fn build_selection_polygons(
   rects : ArrayView[Rect],
   max_radius? : Double,
 ) -> Array[SelectionPolygon] {
   let boxes : Array[LineBox] = []
   for r in rects {
-    if r.w > 0.0 && r.h > 0.0 {
-      boxes.push({ left: r.x, right: r.x + r.w, top: r.y, bottom: r.y + r.h, })
+    let nr = normalize_bidi_rect(r)
+    if nr.w > 0.0 && nr.h > 0.0 {
+      boxes.push({
+        left: nr.x,
+        right: nr.x + nr.w,
+        top: nr.y,
+        bottom: nr.y + nr.h,
+      })
     }
   }
   if boxes.is_empty() {

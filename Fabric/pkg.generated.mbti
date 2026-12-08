@@ -14,6 +14,8 @@ pub const BUDGET_60HZ_US : Int64 = 8000
 
 pub const DEFAULT_ASYNC_CHUNK_SIZE : Int32 = 128
 
+pub const DEFAULT_EAGER_LIST_AUDIT_THRESHOLD : Int32 = 50
+
 pub const DEFAULT_EST_COST_PER_CHAR_MS : Double = 0.0001
 
 pub const DEFAULT_EST_COST_PER_ITEM_MS : Double = 0.015
@@ -21,6 +23,8 @@ pub const DEFAULT_EST_COST_PER_ITEM_MS : Double = 0.015
 pub const DEFAULT_FRAME_PROFILE_CAPACITY : Int32 = 120
 
 pub const DEFAULT_POOL_MAX_PER_KIND : Int32 = 32
+
+pub const DEFAULT_READY_GATE_TIMEOUT_MS : Double = 1000.0
 
 pub const DEFAULT_RELAYOUT_EPSILON : Double = 0.5
 
@@ -48,6 +52,36 @@ pub const NAV_MODAL_MS : Double = 300.0
 
 pub const NAV_SLIDE_MS : Double = 300.0
 
+pub const PACER_DEFAULT_MAX_FPS : Int32 = 120
+
+pub const PACER_DEMOTE_CONSECUTIVE : Int32 = 3
+
+pub const PACER_INITIAL_COOLDOWN_MS : Double = 2000.0
+
+pub const PACER_LEVEL_GAIN : Double = 0.3
+
+pub const PACER_LOOKAHEAD_MS : Double = 150.0
+
+pub const PACER_MAX_COOLDOWN_MS : Double = 8000.0
+
+pub const PACER_MAX_DIVISOR : Int32 = 5
+
+pub const PACER_MIN_DIVISOR : Int32 = 1
+
+pub const PACER_OUTLIER_FACTOR : Double = 2.0
+
+pub const PACER_PROBE_FRAMES : Int32 = 16
+
+pub const PACER_PROMOTE_CONSECUTIVE : Int32 = 30
+
+pub const PACER_RELAPSE_WINDOW_MS : Double = 4000.0
+
+pub const PACER_SAFETY_MARGIN : Double = 0.18
+
+pub const PACER_TREND_DAMPING : Double = 0.7
+
+pub const PACER_TREND_GAIN : Double = 0.1
+
 pub const PREWARM_VIEWPORTS_AHEAD : Double = 4.0
 
 pub const PREWARM_VIEWPORTS_BEHIND : Double = 3.0
@@ -68,6 +102,12 @@ pub fn ax_role_is_range(AxRole) -> Bool
 
 pub fn ax_role_is_text_like(AxRole) -> Bool
 
+pub fn bidi_interval_contains(Double, Double, Double) -> Bool
+
+pub fn bidi_link_hit_test(Double, Double, Double, Double, Double, Double) -> Bool
+
+pub fn bidi_rect_from_span(Double, Double, Double, Double) -> Rect
+
 pub fn build_selection_polygons(ArrayView[Rect], max_radius? : Double) -> Array[SelectionPolygon]
 
 pub fn clamp_opacity(Double) -> Double
@@ -77,6 +117,8 @@ pub fn classify_codepoint(Char) -> UnicodeWidthClass
 pub fn color_rgba_to_rgba(ColorRGBA) -> @TailwindTokens.RgbaColor
 
 pub fn compute_underlay_dim_alpha(Double, Double, Double) -> Double
+
+pub fn compute_virtual_window(ArrayView[Double], scroll_offset~ : Double, viewport_extent~ : Double, overscan? : Double, gap? : Double) -> VirtualWindow
 
 pub fn cursor_code_from_css(StringView) -> Int32?
 
@@ -100,7 +142,15 @@ pub fn nav_pop_offsets(Double, Double) -> (Double, Double)
 
 pub fn nav_push_offsets(Double, Double) -> (Double, Double)
 
+pub fn normalize_bidi_interval(Double, Double) -> (Double, Double)
+
+pub fn normalize_bidi_rect(Rect) -> Rect
+
+pub fn normalize_bidi_rects(ArrayView[Rect]) -> Array[Rect]
+
 pub fn pack_focusable_patch(Bool, Int32) -> Int32
+
+pub fn parse_ready_gate_timeout_ms(StringView) -> Double
 
 pub fn prewarm_viewport_window(Double, Double, scrolling_down? : Bool, total_height? : Double) -> (Double, Double)
 
@@ -129,6 +179,8 @@ pub fn scroll_zoom_anchor_offset(Double, Double, Double, Double, Double, Double)
 pub fn scroll_zoom_clamp(Double, Double, Double) -> Double
 
 pub fn scroll_zoom_clamp_offset(Double, Double, Double, Double, Double, Double, Double) -> (Double, Double)
+
+pub fn selection_polygon_bounds(SelectionPolygon) -> Rect
 
 pub fn unpack_focusable_patch(Int32) -> (Bool, Int32)
 
@@ -332,6 +384,15 @@ pub(all) struct DisplayFrameSummary {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct EagerListAuditWarning {
+  node_id : Int32
+  child_count : Int32
+  threshold : Int32
+  kind_name : String
+  diagnostic : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ElementControlKind {
   CtrlButton
   CtrlCheckbox
@@ -479,6 +540,68 @@ pub(all) struct FocusNodeRecord {
   mut disabled : Bool
   mut hidden : Bool
   mut is_text_input : Bool
+}
+
+pub struct FrameCommitQueue {
+  // private fields
+}
+pub fn FrameCommitQueue::clear(Self) -> Unit
+pub fn FrameCommitQueue::drain_in_single_commit(Self, (() -> Unit) -> Unit) -> Int32
+pub fn FrameCommitQueue::enqueue(Self, Int32, () -> Unit) -> Unit
+pub fn FrameCommitQueue::new() -> Self
+pub fn FrameCommitQueue::pending_len(Self) -> Int32
+pub fn FrameCommitQueue::total_actions(Self) -> Int32
+pub fn FrameCommitQueue::total_commits(Self) -> Int32
+
+pub struct FramePacer {
+  // private fields
+}
+pub fn FramePacer::base_interval_ms(Self) -> Double
+pub fn FramePacer::cooldown_ms(Self) -> Double
+pub fn FramePacer::decision(Self, changed? : Bool) -> FramePacerDecision
+pub fn FramePacer::demote_count(Self) -> Int32
+pub fn FramePacer::divisor(Self) -> Int32
+pub fn FramePacer::frame_interval_ms(Self) -> Double
+pub fn FramePacer::hot_count(Self) -> Int32
+pub fn FramePacer::is_idle(Self) -> Bool
+pub fn FramePacer::is_probing(Self) -> Bool
+pub fn FramePacer::late_count(Self) -> Int32
+pub fn FramePacer::new(max_fps? : Int32) -> Self
+pub fn FramePacer::phase(Self) -> FramePacerPhase
+pub fn FramePacer::predicted_ms(Self) -> Double
+pub fn FramePacer::probe_abort_count(Self) -> Int32
+pub fn FramePacer::promote_count(Self) -> Int32
+pub fn FramePacer::record_frame(Self, Double, Double, active? : Bool) -> FramePacerDecision
+pub fn FramePacer::reset(Self) -> Unit
+pub fn FramePacer::set_idle(Self, Bool) -> FramePacerDecision
+pub fn FramePacer::set_max_fps(Self, Int32) -> Unit
+pub fn FramePacer::target_fps(Self) -> Int32
+pub fn FramePacer::tier(Self) -> FramePacerTier
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FramePacerDecision {
+  target_fps : Int32
+  divisor : Int32
+  frame_interval_ms : Double
+  tier : FramePacerTier
+  phase : FramePacerPhase
+  changed : Bool
+  predicted_ms : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FramePacerPhase {
+  Steady
+  Probe(Int32)
+  Idle
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FramePacerTier {
+  ProMotion120
+  Standard60
+  Divided(Int32)
+  Idle
 }
 
 #derive(Eq, @debug.Debug)
@@ -955,6 +1078,36 @@ pub(all) struct PluginFrameContext {
 pub fn PluginFrameContext::new(now_ms? : Double, dt_ms? : Double, window_active? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ReadyGatePhase {
+  Pending
+  Ready
+  TimedOut
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReadyGateSnapshot {
+  node_id : Int32
+  phase : ReadyGatePhase
+  timeout_ms : Double
+  elapsed_ms : Double
+  holding_presentation : Bool
+}
+
+pub struct ReadyGateTracker {
+  // private fields
+}
+pub fn ReadyGateTracker::clear(Self) -> Unit
+pub fn ReadyGateTracker::has_pending(Self) -> Bool
+pub fn ReadyGateTracker::is_holding(Self, Int32) -> Bool
+pub fn ReadyGateTracker::len(Self) -> Int32
+pub fn ReadyGateTracker::new() -> Self
+pub fn ReadyGateTracker::register(Self, Int32, now_ms? : Double, timeout_ms? : Double) -> Bool
+pub fn ReadyGateTracker::set_ready(Self, Int32, Bool, now_ms? : Double) -> Bool?
+pub fn ReadyGateTracker::snapshot(Self, Int32, now_ms? : Double) -> ReadyGateSnapshot?
+pub fn ReadyGateTracker::tick(Self, Double) -> Array[Int32]
+pub fn ReadyGateTracker::unregister(Self, Int32) -> Unit
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Rect {
   mut x : Double
   mut y : Double
@@ -1270,6 +1423,18 @@ pub fn ViewRecyclePool::reset_stats(Self) -> Unit
 pub fn ViewRecyclePool::set_max_for_kind(Self, ViewKind, Int32) -> Array[Int32]
 pub fn ViewRecyclePool::stats(Self) -> ViewPoolStats
 
+#derive(Eq, @debug.Debug)
+pub(all) enum VirtualAlign {
+  Auto
+  Start
+  Center
+  End
+}
+
+pub struct VirtualFenwickCache {
+  // private fields
+}
+
 pub(all) struct VirtualListState {
   list_id : Int32
   mut count : Int32
@@ -1288,21 +1453,35 @@ pub(all) struct VirtualListState {
   free_slots : Array[Int32]
   mut active_sticky : Array[StickyRange]
   mut load_more_sent_at : Int32?
+  fenwick : VirtualFenwickCache
 }
 pub fn VirtualListState::active_sticky_index(Self, Double) -> Int32?
 pub fn VirtualListState::add_slot(Self, Int32, Int32) -> Unit
+pub fn VirtualListState::anchor_at(Self, Double) -> (Int32, Double)?
+pub fn VirtualListState::append_items(Self, Int32) -> Unit
 pub fn VirtualListState::bound_items(Self) -> Array[(Int32, Int32, Int32)]
 pub fn VirtualListState::compute_sticky_ranges(Self, Double) -> Array[StickyRange]
 pub fn VirtualListState::content_len(Self) -> Double
 pub fn VirtualListState::grid_row_end(Self, Int32) -> Int32
 pub fn VirtualListState::grid_row_start(Self, Int32) -> Int32
 pub fn VirtualListState::hit_index_at(Self, Double, cross_offset? : Double, cross_extent? : Double) -> Int32?
+pub fn VirtualListState::is_item_measured(Self, Int32) -> Bool
 pub fn VirtualListState::item_extent(Self, Int32) -> Double
 pub fn VirtualListState::item_offset(Self, Int32) -> Double
 pub fn VirtualListState::item_rect(Self, Int32, Double) -> Rect
 pub fn VirtualListState::items_in(Self, Double, Double) -> (Int32, Int32)?
+pub fn VirtualListState::measure_item(Self, Int32, Double, current_offset? : Double, viewport_extent? : Double) -> Double
+pub fn VirtualListState::measured_item_size(Self, Int32) -> Double?
 pub fn VirtualListState::new(Int32, count? : Int32, estimated_size? : Double, gap? : Double, padding_start? : Double, padding_end? : Double, horizontal? : Bool, follow_end_threshold? : Double?, sticky_indices? : Array[Int32], grid? : GridGeometry?) -> Self
+pub fn VirtualListState::restore_anchor(Self, Int32, Double, viewport_extent? : Double) -> Double
+pub fn VirtualListState::scroll_offset_for_index(Self, Int32, Double, align? : VirtualAlign, current_offset? : Double, view_offset? : Double) -> Double
+pub fn VirtualListState::set_count(Self, Int32) -> Unit
+pub fn VirtualListState::set_estimated_size(Self, Double) -> Unit
+pub fn VirtualListState::set_gap(Self, Double) -> Unit
+pub fn VirtualListState::set_grid(Self, GridGeometry?) -> Unit
+pub fn VirtualListState::set_item_size(Self, Int32, Double) -> Double
 pub fn VirtualListState::spare_cell_ids(Self) -> Array[Int32]
+pub fn VirtualListState::visible_window(Self, Double, Double, overscan? : Double) -> VirtualWindow
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VirtualSlot {
@@ -1311,6 +1490,15 @@ pub(all) struct VirtualSlot {
   mut index : Int32?
   mut rendered : Int32?
   mut spare : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VirtualWindow {
+  start_index : Int32
+  end_index : Int32
+  top_spacer : Double
+  bottom_spacer : Double
+  total_height : Double
 }
 
 // Type aliases

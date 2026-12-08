@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/math",
   "opraying/fabric/FabricStyle",
+  "opraying/taffy/TaffyVirtual",
   "opraying/tailwind/TailwindTokens",
 }
 

@@ -1,5 +1,7 @@
 ///|
-/// Virtualized list slot pool, variable-extent offset queries, and sticky-header ranges.
+/// Unified Fenwick-tree (`@TaffyVirtual.Fenwick`) virtualized list and `LazyGrid`
+/// geometry engine: O(log N) prefix offsets, point measurement updates, viewport
+/// windowing, scroll-to-index alignment, and anchor preservation.
 
 ///|
 /// Slot state for virtualized cell recycling.
@@ -94,8 +96,36 @@ pub fn GridGeometry::resolve_columns(
 }
 
 ///|
-/// Retained virtualized list state tracking variable item extents, recycled slots,
-/// sticky headers, optional `LazyGrid` geometry, and tail-following behavior.
+/// Internal `@TaffyVirtual.Fenwick` prefix-sum cache owned by `VirtualListState`.
+pub struct VirtualFenwickCache {
+  priv mut row_fenwick : @TaffyVirtual.Fenwick
+  priv mut row_extents : Array[Double]
+  priv mut dirty : Bool
+  priv mut count : Int32
+  priv mut cols : Int32
+  priv mut gap : Double
+  priv mut est : Double
+  priv mut cell_h : Double
+}
+
+///|
+fn VirtualFenwickCache::new() -> VirtualFenwickCache {
+  {
+    row_fenwick: @TaffyVirtual.Fenwick::empty(),
+    row_extents: [],
+    dirty: true,
+    count: -1,
+    cols: 0,
+    gap: -1.0,
+    est: -1.0,
+    cell_h: -1.0,
+  }
+}
+
+///|
+/// Retained virtualized list state backed by `@TaffyVirtual.Fenwick`, tracking
+/// variable item extents, recycled slots, sticky headers, optional `LazyGrid`
+/// geometry, anchor preservation, and tail-following behavior.
 pub(all) struct VirtualListState {
   list_id : Int32
   mut count : Int32
@@ -114,6 +144,7 @@ pub(all) struct VirtualListState {
   free_slots : Array[Int32]
   mut active_sticky : Array[StickyRange]
   mut load_more_sent_at : Int32?
+  fenwick : VirtualFenwickCache
 }
 
 ///|
@@ -130,16 +161,14 @@ pub fn VirtualListState::new(
   sticky_indices~ : Array[Int32] = [],
   grid~ : GridGeometry? = None,
 ) -> VirtualListState {
+  let n = if count > 0 { count } else { 0 }
   let est = if estimated_size > 1.0 { estimated_size } else { 50.0 }
-  let sizes : Array[Double] = []
-  for _ in 0..<count {
-    sizes.push(-1.0)
-  }
+  let sizes : Array[Double] = Array::make(n, -1.0)
   let sorted_sticky = sticky_indices.copy()
   sorted_sticky.sort()
-  {
+  let st : VirtualListState = {
     list_id,
-    count,
+    count: n,
     estimated_size: est,
     gap,
     padding_start,
@@ -155,6 +184,241 @@ pub fn VirtualListState::new(
     free_slots: [],
     active_sticky: [],
     load_more_sent_at: None,
+    fenwick: VirtualFenwickCache::new(),
+  }
+  st.ensure_fenwick()
+  st
+}
+
+///|
+fn VirtualListState::effective_columns(self : VirtualListState) -> Int32 {
+  match self.grid {
+    Some(g) => if g.columns < 1 { 1 } else { g.columns }
+    None => 1
+  }
+}
+
+///|
+fn VirtualListState::effective_row_gap(self : VirtualListState) -> Double {
+  match self.grid {
+    Some(g) => if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
+    None => self.gap
+  }
+}
+
+///|
+fn VirtualListState::effective_cell_height(self : VirtualListState) -> Double {
+  match self.grid {
+    Some(g) => g.cell_height
+    None => 0.0
+  }
+}
+
+///|
+fn VirtualListState::compute_row_extent(
+  self : VirtualListState,
+  row : Int32,
+  cols : Int32,
+  cell_h : Double,
+) -> Double {
+  if cell_h > 0.0 {
+    return cell_h
+  }
+  let row_start = row * cols
+  let row_end = (row_start + cols - 1).min(self.count - 1)
+  let mut max_h = 0.0
+  for idx = row_start; idx <= row_end; idx = idx + 1 {
+    let h = self.item_extent(idx)
+    if h > max_h {
+      max_h = h
+    }
+  }
+  max_h
+}
+
+///|
+fn VirtualListState::ensure_fenwick(self : VirtualListState) -> Unit {
+  let n = if self.count > 0 { self.count } else { 0 }
+  let cols = self.effective_columns()
+  let row_gap = self.effective_row_gap()
+  let cell_h = self.effective_cell_height()
+  let fw = self.fenwick
+  if !fw.dirty &&
+    fw.count == n &&
+    fw.cols == cols &&
+    fw.gap == row_gap &&
+    fw.est == self.estimated_size &&
+    fw.cell_h == cell_h &&
+    self.sizes.length() == n {
+    return
+  }
+  while self.sizes.length() < n {
+    self.sizes.push(-1.0)
+  }
+  while self.sizes.length() > n {
+    ignore(self.sizes.pop())
+  }
+  let rc = if n == 0 { 0 } else { (n + cols - 1) / cols }
+  let row_extents : Array[Double] = Array(capacity=rc)
+  let fw_entries : Array[Double] = Array(capacity=rc)
+  for r in 0..<rc {
+    let ext = self.compute_row_extent(r, cols, cell_h)
+    row_extents.push(ext)
+    fw_entries.push(ext + row_gap)
+  }
+  fw.row_extents = row_extents
+  fw.row_fenwick = @TaffyVirtual.Fenwick::from_sizes(fw_entries)
+  fw.dirty = false
+  fw.count = n
+  fw.cols = cols
+  fw.gap = row_gap
+  fw.est = self.estimated_size
+  fw.cell_h = cell_h
+}
+
+///|
+/// Update the item count, keeping measured sizes for retained prefix items and
+/// marking the backing `@TaffyVirtual.Fenwick` index for rebuild.
+pub fn VirtualListState::set_count(
+  self : VirtualListState,
+  count : Int32,
+) -> Unit {
+  let n = if count > 0 { count } else { 0 }
+  if self.count == n && self.sizes.length() == n {
+    return
+  }
+  self.count = n
+  while self.sizes.length() < n {
+    self.sizes.push(-1.0)
+  }
+  while self.sizes.length() > n {
+    ignore(self.sizes.pop())
+  }
+  self.fenwick.dirty = true
+}
+
+///|
+/// Append `added_count` unmeasured items to the list.
+pub fn VirtualListState::append_items(
+  self : VirtualListState,
+  added_count : Int32,
+) -> Unit {
+  if added_count <= 0 {
+    return
+  }
+  self.set_count(self.count + added_count)
+}
+
+///|
+/// Update the optional `GridGeometry` and refresh the Fenwick row index on next query.
+pub fn VirtualListState::set_grid(
+  self : VirtualListState,
+  grid : GridGeometry?,
+) -> Unit {
+  if self.grid != grid {
+    self.grid = grid
+    self.fenwick.dirty = true
+  }
+}
+
+///|
+/// Update the default estimated item extent (`> 0.0`).
+pub fn VirtualListState::set_estimated_size(
+  self : VirtualListState,
+  estimated_size : Double,
+) -> Unit {
+  let est = if estimated_size > 1.0 { estimated_size } else { 50.0 }
+  if self.estimated_size != est {
+    self.estimated_size = est
+    self.fenwick.dirty = true
+  }
+}
+
+///|
+/// Update the inter-item gap along the scroll axis.
+pub fn VirtualListState::set_gap(self : VirtualListState, gap : Double) -> Unit {
+  let g = if gap > 0.0 { gap } else { 0.0 }
+  if self.gap != g {
+    self.gap = g
+    self.fenwick.dirty = true
+  }
+}
+
+///|
+/// Return `true` when item `i` has an explicitly measured extent (`> 0.0`).
+pub fn VirtualListState::is_item_measured(
+  self : VirtualListState,
+  i : Int32,
+) -> Bool {
+  i >= 0 && i < self.sizes.length() && self.sizes[i] > 0.0
+}
+
+///|
+/// Return the explicitly measured extent for item `i`, or `None` when unmeasured.
+pub fn VirtualListState::measured_item_size(
+  self : VirtualListState,
+  i : Int32,
+) -> Double? {
+  if self.is_item_measured(i) {
+    Some(self.sizes[i])
+  } else {
+    None
+  }
+}
+
+///|
+/// Record a measured extent for `index` with an O(log N) in-place
+/// `@TaffyVirtual.Fenwick::add` update. Returns the resulting row-extent delta.
+pub fn VirtualListState::set_item_size(
+  self : VirtualListState,
+  index : Int32,
+  actual_extent : Double,
+) -> Double {
+  if index < 0 || index >= self.count || actual_extent <= 0.0 {
+    return 0.0
+  }
+  self.ensure_fenwick()
+  let fw = self.fenwick
+  let cols = fw.cols
+  let row = index / cols
+  let old_row_ext = fw.row_extents[row]
+  self.sizes[index] = actual_extent
+  let new_row_ext = self.compute_row_extent(row, cols, fw.cell_h)
+  let delta = new_row_ext - old_row_ext
+  if delta != 0.0 {
+    fw.row_extents[row] = new_row_ext
+    fw.row_fenwick.add(row, delta)
+  }
+  delta
+}
+
+///|
+/// Measure item `index` at `actual_extent` in O(log N) and return the scroll-offset
+/// adjustment needed to preserve the visible anchor above `current_offset`
+/// (or follow the tail when `following_tail` is active).
+pub fn VirtualListState::measure_item(
+  self : VirtualListState,
+  index : Int32,
+  actual_extent : Double,
+  current_offset~ : Double = 0.0,
+  viewport_extent~ : Double = 0.0,
+) -> Double {
+  if index < 0 || index >= self.count || actual_extent <= 0.0 {
+    return 0.0
+  }
+  let old_offset = self.item_offset(index)
+  let delta = self.set_item_size(index, actual_extent)
+  if delta == 0.0 {
+    return 0.0
+  }
+  let max_off = (self.content_len() - viewport_extent).max(0.0)
+  if self.following_tail {
+    max_off - current_offset
+  } else if old_offset < current_offset {
+    let shifted = (current_offset + delta).clamp(min=0.0, max=max_off)
+    shifted - current_offset
+  } else {
+    0.0
   }
 }
 
@@ -167,12 +431,11 @@ pub fn VirtualListState::grid_row_start(
   if i <= 0 {
     return 0
   }
-  match self.grid {
-    Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
-      i / cols * cols
-    }
-    None => i
+  let cols = self.effective_columns()
+  if cols <= 1 {
+    i
+  } else {
+    i / cols * cols
   }
 }
 
@@ -186,38 +449,23 @@ pub fn VirtualListState::grid_row_end(
     return 0
   }
   let max_idx = self.count - 1
-  match self.grid {
-    Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
-      let end = self.grid_row_start(i) + cols - 1
-      if end > max_idx {
-        max_idx
-      } else {
-        end
-      }
+  let cols = self.effective_columns()
+  if cols <= 1 {
+    if i > max_idx {
+      max_idx
+    } else if i < 0 {
+      0
+    } else {
+      i
     }
-    None => if i > max_idx { max_idx } else if i < 0 { 0 } else { i }
-  }
-}
-
-///|
-fn VirtualListState::grid_row_extent(
-  self : VirtualListState,
-  row_start : Int32,
-  g : GridGeometry,
-) -> Double {
-  if g.cell_height > 0.0 {
-    return g.cell_height
-  }
-  let row_end = self.grid_row_end(row_start)
-  let mut max_h = 0.0
-  for idx = row_start; idx <= row_end; idx = idx + 1 {
-    let h = self.item_extent(idx)
-    if h > max_h {
-      max_h = h
+  } else {
+    let end = self.grid_row_start(i) + cols - 1
+    if end > max_idx {
+      max_idx
+    } else {
+      end
     }
   }
-  max_h
 }
 
 ///|
@@ -239,68 +487,36 @@ pub fn VirtualListState::item_extent(
 }
 
 ///|
-/// Return the cumulative start offset of `index` along the scroll axis.
+/// Return the cumulative start offset of `index` along the scroll axis in O(log N).
 /// In `LazyGrid` mode, all cells in the same row share the exact same `y` offset.
 pub fn VirtualListState::item_offset(
   self : VirtualListState,
   index : Int32,
 ) -> Double {
-  let limit = if index < self.count { index } else { self.count }
-  match self.grid {
-    Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
-      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
-      let target_row_start = self.grid_row_start(limit)
-      let mut pos = self.padding_start
-      let mut row_start = 0
-      while row_start < target_row_start {
-        pos = pos + self.grid_row_extent(row_start, g) + row_gap
-        row_start += cols
-      }
-      pos
-    }
-    None => {
-      let mut pos = self.padding_start
-      for i in 0..<limit {
-        pos = pos + self.item_extent(i) + self.gap
-      }
-      pos
-    }
+  self.ensure_fenwick()
+  if self.count == 0 || index <= 0 {
+    return self.padding_start
   }
+  let fw = self.fenwick
+  let limit = if index < self.count { index } else { self.count }
+  let row = if limit >= self.count {
+    fw.row_fenwick.length()
+  } else {
+    limit / fw.cols
+  }
+  self.padding_start + fw.row_fenwick.prefix(row)
 }
 
 ///|
-/// Return the total content length of the list/grid including gaps and padding.
+/// Return the total content length of the list/grid including gaps and padding in O(log N).
 pub fn VirtualListState::content_len(self : VirtualListState) -> Double {
+  self.ensure_fenwick()
   if self.count == 0 {
     return self.padding_start + self.padding_end
   }
-  match self.grid {
-    Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
-      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
-      let mut total = self.padding_start + self.padding_end
-      let mut row_start = 0
-      while row_start < self.count {
-        total = total + self.grid_row_extent(row_start, g)
-        if row_start + cols < self.count {
-          total = total + row_gap
-        }
-        row_start += cols
-      }
-      total
-    }
-    None => {
-      let mut total = self.padding_start + self.padding_end
-      for i in 0..<self.count {
-        total = total + self.item_extent(i)
-        if i + 1 < self.count {
-          total = total + self.gap
-        }
-      }
-      total
-    }
-  }
+  let fw = self.fenwick
+  let body = (fw.row_fenwick.total() - fw.gap).max(0.0)
+  self.padding_start + self.padding_end + body
 }
 
 ///|
@@ -311,16 +527,22 @@ pub fn VirtualListState::item_rect(
   cross_extent : Double,
 ) -> Rect {
   let y = self.item_offset(index)
+  let fw = self.fenwick
   match self.grid {
     Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
+      let cols = fw.cols
       let col = if index >= 0 { index % cols } else { 0 }
       let avail = (cross_extent - g.col_spacing * (cols - 1).to_double()).max(
         0.0,
       )
       let cell_w = avail / cols.to_double()
       let x = col.to_double() * (cell_w + g.col_spacing)
-      let h = self.grid_row_extent(self.grid_row_start(index), g)
+      let row = if index >= 0 && index < self.count { index / cols } else { 0 }
+      let h = if row >= 0 && row < fw.row_extents.length() {
+        fw.row_extents[row]
+      } else {
+        self.item_extent(index)
+      }
       if self.horizontal {
         Rect::new(x=y, y=x, w=h, h=cell_w)
       } else {
@@ -336,297 +558,4 @@ pub fn VirtualListState::item_rect(
       }
     }
   }
-}
-
-///|
-/// Register a reusable cell node `(slot, cell_id)` in this list's slot pool.
-pub fn VirtualListState::add_slot(
-  self : VirtualListState,
-  slot : Int32,
-  cell_id : Int32,
-) -> Unit {
-  for s in self.slots {
-    if s.slot == slot {
-      return
-    }
-  }
-  self.slots.push({ slot, cell_id, index: None, rendered: None, spare: true, })
-  self.free_slots.push(slot)
-}
-
-///|
-fn VirtualListState::find_slot_idx(
-  self : VirtualListState,
-  slot : Int32,
-) -> Int32? {
-  for i, s in self.slots {
-    if s.slot == slot {
-      return Some(i)
-    }
-  }
-  None
-}
-
-///|
-fn VirtualListState::unbind_slot(
-  self : VirtualListState,
-  slot_arr_idx : Int32,
-) -> Int32? {
-  let s = self.slots[slot_arr_idx]
-  match s.index {
-    None => None
-    Some(prev) => {
-      s.index = None
-      s.spare = true
-      self.by_index.remove(prev)
-      if !self.free_slots.contains(s.slot) {
-        self.free_slots.push(s.slot)
-      }
-      Some(s.cell_id)
-    }
-  }
-}
-
-///|
-fn VirtualListState::bind_index(
-  self : VirtualListState,
-  index : Int32,
-) -> (Int32, Int32)? {
-  if self.by_index.contains(index) {
-    return None
-  }
-  let slot_id = match self.free_slots.pop() {
-    Some(s) => s
-    None => {
-      // No free pre-registered slot; synthesize deterministic virtual slot id.
-      let next_slot = self.slots.length()
-      let synthetic_cell = self.list_id * 1000 + next_slot + 1
-      self.slots.push({
-        slot: next_slot,
-        cell_id: synthetic_cell,
-        index: None,
-        rendered: None,
-        spare: true,
-      })
-      next_slot
-    }
-  }
-  match self.find_slot_idx(slot_id) {
-    None => None
-    Some(si) => {
-      let s = self.slots[si]
-      s.index = Some(index)
-      s.rendered = Some(index)
-      s.spare = false
-      self.by_index.set(index, s.slot)
-      Some((s.slot, s.cell_id))
-    }
-  }
-}
-
-///|
-/// Compute inclusive item index range `[first, last]` overlapping `[start, end)`.
-/// In `LazyGrid` mode, aligns boundaries to full grid rows (`grid_row_start`..`grid_row_end`).
-pub fn VirtualListState::items_in(
-  self : VirtualListState,
-  start : Double,
-  end : Double,
-) -> (Int32, Int32)? {
-  if self.count == 0 {
-    return None
-  }
-  match self.grid {
-    Some(g) => {
-      let cols = if g.columns < 1 { 1 } else { g.columns }
-      let row_gap = if g.row_spacing > 0.0 { g.row_spacing } else { self.gap }
-      let mut pos = self.padding_start
-      let mut first = -1
-      let mut last = -1
-      let mut row_start = 0
-      while row_start < self.count {
-        let ext = self.grid_row_extent(row_start, g)
-        let row_end_pos = pos + ext
-        if row_end_pos > start && pos < end {
-          if first < 0 {
-            first = self.grid_row_start(row_start)
-          }
-          last = self.grid_row_end(row_start)
-        }
-        pos = row_end_pos + row_gap
-        if pos >= end && last >= 0 {
-          break
-        }
-        row_start += cols
-      }
-      if first < 0 {
-        None
-      } else {
-        Some((first, last))
-      }
-    }
-    None => {
-      let mut pos = self.padding_start
-      let mut first = -1
-      let mut last = -1
-      for i in 0..<self.count {
-        let ext = self.item_extent(i)
-        let item_end = pos + ext
-        if item_end > start && pos < end {
-          if first < 0 {
-            first = i
-          }
-          last = i
-        }
-        pos = item_end + self.gap
-        if pos >= end && last >= 0 {
-          break
-        }
-      }
-      if first < 0 {
-        None
-      } else {
-        Some((first, last))
-      }
-    }
-  }
-}
-
-///|
-/// Hit-test the item index at `(main_offset, cross_offset)` within `cross_extent`.
-pub fn VirtualListState::hit_index_at(
-  self : VirtualListState,
-  main_offset : Double,
-  cross_offset~ : Double = 0.0,
-  cross_extent~ : Double = 0.0,
-) -> Int32? {
-  match self.items_in(main_offset, main_offset + 1.0e-3) {
-    None => None
-    Some((first, last)) =>
-      match self.grid {
-        Some(g) => {
-          let row_start = self.grid_row_start(first)
-          let cols = if g.columns < 1 { 1 } else { g.columns }
-          let col = if cross_extent > 0.0 && cols > 1 {
-            let avail = (cross_extent - g.col_spacing * (cols - 1).to_double()).max(
-              0.0,
-            )
-            let stride = avail / cols.to_double() + g.col_spacing
-            let raw = if stride > 0.0 {
-              (cross_offset / stride).floor().to_int()
-            } else {
-              0
-            }
-            if raw < 0 {
-              0
-            } else if raw >= cols {
-              cols - 1
-            } else {
-              raw
-            }
-          } else {
-            0
-          }
-          let cand = row_start + col
-          if cand <= last {
-            Some(cand)
-          } else {
-            Some(last)
-          }
-        }
-        None => Some(first)
-      }
-  }
-}
-
-///|
-/// Active sticky header index at `offset` (largest sticky index <= top of viewport).
-pub fn VirtualListState::active_sticky_index(
-  self : VirtualListState,
-  offset : Double,
-) -> Int32? {
-  let mut active : Int32? = None
-  for s in self.sticky_indices {
-    if s < 0 || s >= self.count {
-      continue
-    }
-    if self.item_offset(s) > offset {
-      break
-    }
-    active = Some(s)
-  }
-  active
-}
-
-///|
-/// Compute active `StickyRange` pin intervals at scroll `offset`.
-pub fn VirtualListState::compute_sticky_ranges(
-  self : VirtualListState,
-  offset : Double,
-) -> Array[StickyRange] {
-  let out : Array[StickyRange] = []
-  let active = self.active_sticky_index(offset)
-  for s in self.sticky_indices {
-    if s < 0 || s >= self.count {
-      continue
-    }
-    let bound_to_cell = self.by_index.contains(s) || active == Some(s)
-    if !bound_to_cell {
-      continue
-    }
-    match self.by_index.get(s) {
-      None => ()
-      Some(slot_id) =>
-        match self.find_slot_idx(slot_id) {
-          None => ()
-          Some(si) => {
-            let cell_id = self.slots[si].cell_id
-            let start = self.item_offset(s)
-            let size = self.item_extent(s)
-            let mut next_sticky : Int32? = None
-            for cand in self.sticky_indices {
-              if cand > s && cand < self.count {
-                next_sticky = Some(cand)
-                break
-              }
-            }
-            let end = match next_sticky {
-              Some(n) => (self.item_offset(n) - size).max(start)
-              None => @double.infinity
-            }
-            out.push({ index: s, cell_id, start, end, })
-          }
-        }
-    }
-  }
-  out
-}
-
-///|
-/// Return currently bound `(slot, cell_id, item_index)` triples sorted by `item_index`.
-pub fn VirtualListState::bound_items(
-  self : VirtualListState,
-) -> Array[(Int32, Int32, Int32)] {
-  let out : Array[(Int32, Int32, Int32)] = []
-  for s in self.slots {
-    match s.index {
-      Some(idx) => out.push((s.slot, s.cell_id, idx))
-      None => ()
-    }
-  }
-  out.sort_by((a, b) => a.2.compare(b.2))
-  out
-}
-
-///|
-/// Return the cell IDs of currently unbound spare slots.
-pub fn VirtualListState::spare_cell_ids(
-  self : VirtualListState,
-) -> Array[Int32] {
-  let out : Array[Int32] = []
-  for s in self.slots {
-    if s.spare {
-      out.push(s.cell_id)
-    }
-  }
-  out
 }

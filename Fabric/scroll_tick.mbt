@@ -13,10 +13,8 @@ pub fn ScrollAndVirtualList::measure_list_item(
 ) -> Double {
   match (self.lists.get(list_id), self.scrolls.get(list_id)) {
     (Some(list), Some(s)) if index >= 0 && index < list.count => {
-      let old_extent = list.item_extent(index)
       let old_offset = list.item_offset(index)
-      list.sizes[index] = actual_extent
-      let delta = actual_extent - old_extent
+      let delta = list.set_item_size(index, actual_extent)
       let total = list.content_len()
       if list.horizontal {
         s.content_w = total
@@ -55,10 +53,7 @@ pub fn ScrollAndVirtualList::append_list_items(
   }
   match (self.lists.get(list_id), self.scrolls.get(list_id)) {
     (Some(list), Some(s)) => {
-      for _ in 0..<added_count {
-        list.sizes.push(-1.0)
-      }
-      list.count = list.count + added_count
+      list.append_items(added_count)
       let total = list.content_len()
       if list.horizontal {
         s.content_w = total
