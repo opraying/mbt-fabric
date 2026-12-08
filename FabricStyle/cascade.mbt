@@ -29,6 +29,10 @@ pub fn StyleEngine::resolve(
 ) -> ResolvedNodeStyle {
   let effective_states = mask_states_for_disabled(states)
   let disabled = (states & @Tailwind.TW_STATE_DISABLED) != 0U
+  let effective_window_active = inherited.window_active &&
+    (states & STATE_WINDOW_INACTIVE) == 0U
+  let tw_states = (effective_states & STATE_WINDOW_INACTIVE.lnot()) |
+    (if effective_window_active { 0U } else { STATE_WINDOW_INACTIVE })
   let tw_ctx : @Tailwind.TwContext = {
     ..@Tailwind.TwContext::default(),
     dark: inherited.dark,
@@ -37,7 +41,7 @@ pub fn StyleEngine::resolve(
     container_width: inherited.container_w,
     rtl: inherited.rtl,
     reduce_motion: inherited.reduce_motion,
-    states: effective_states,
+    states: tw_states,
     position,
     group_states: group_states.unwrap_or(Map([])),
     peer_states: peer_states.unwrap_or(Map([])),
@@ -57,19 +61,9 @@ pub fn StyleEngine::resolve(
     data_attrs is None &&
     aria_attrs is None &&
     !class_str.is_empty()
-  let mut deps = user_entry.normal_compiled.deps
-  match user_entry.inactive_compiled {
-    Some(ic) => deps = deps | ic.deps
-    None => ()
-  }
+  let mut deps = user_entry.compiled.deps
   match base_entry {
-    Some(be) => {
-      deps = deps | be.normal_compiled.deps
-      match be.inactive_compiled {
-        Some(ic) => deps = deps | ic.deps
-        None => ()
-      }
-    }
+    Some(be) => deps = deps | be.compiled.deps
     None => ()
   }
   let is_static_shareable = can_use_cache &&
@@ -100,12 +94,12 @@ pub fn StyleEngine::resolve(
       design_key: self.design.cache_key(),
       dark: (deps & (@Tailwind.TW_DEP_DARK | @Tailwind.TW_DEP_THEME)) != 0U &&
       inherited.dark,
-      window_active: !user_entry.has_window_inactive || inherited.window_active,
+      window_active: !user_entry.has_window_inactive || effective_window_active,
       rtl: inherited.rtl,
       reduce_motion: (deps & @Tailwind.TW_DEP_MOTION) != 0U &&
       inherited.reduce_motion,
       states: if (deps & @Tailwind.TW_DEP_STATE) != 0U {
-        effective_states
+        effective_states & STATE_WINDOW_INACTIVE.lnot()
       } else {
         0U
       },
@@ -144,23 +138,11 @@ pub fn StyleEngine::resolve(
         self.cache_misses += 1L
         let rs = @Tailwind.ResolvedStyle::default()
         let cp = @Tailwind.ClassProps::default()
-        user_entry.normal_compiled.apply_with_props_typed(
-          tw_ctx,
-          self.design,
-          rs,
-          cp,
-        )
-        if !inherited.window_active {
-          match user_entry.inactive_compiled {
-            Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
-            None => ()
-          }
-        }
+        user_entry.compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
         let inter = resolve_interactivity_entries(
           None,
           user_entry,
           tw_ctx,
-          inherited.window_active,
           inherited.rtl,
         )
         if self.resolved_cache.length() >= 2048 {
@@ -174,34 +156,15 @@ pub fn StyleEngine::resolve(
     let rs = @Tailwind.ResolvedStyle::default()
     let cp = @Tailwind.ClassProps::default()
     match base_entry {
-      Some(be) => {
-        be.normal_compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
-        if !inherited.window_active {
-          match be.inactive_compiled {
-            Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
-            None => ()
-          }
-        }
-      }
+      Some(be) =>
+        be.compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
       None => ()
     }
-    user_entry.normal_compiled.apply_with_props_typed(
-      tw_ctx,
-      self.design,
-      rs,
-      cp,
-    )
-    if !inherited.window_active {
-      match user_entry.inactive_compiled {
-        Some(ic) => ic.apply_with_props_typed(tw_ctx, self.design, rs, cp)
-        None => ()
-      }
-    }
+    user_entry.compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
     let inter = resolve_interactivity_entries(
       base_entry,
       user_entry,
       tw_ctx,
-      inherited.window_active,
       inherited.rtl,
     )
     (rs, cp, inter)
@@ -263,9 +226,11 @@ fn finalize_resolved_style(
   // Build ViewVisuals and TextVisuals starting from InheritedContext -> base_patch -> Tailwind -> state_patches -> inline_patch.
   let view = ViewVisualsBuf::default()
   let text = TextVisualsBuf::from_inherited(inherited)
+  let mut own_mask = 0
   // 1. Lowest-priority base_patch (masked by any inline_patch `Unset`).
   if effective_base_patch is Some(bp) {
     apply_visual_patch_into(view, text, bp, None, None)
+    own_mask = apply_patch_own_text_mask(own_mask, bp, 0)
   }
   // 2. Tailwind resolved visuals.
   if resolved.background_color.a() > 0 {
@@ -363,7 +328,8 @@ fn finalize_resolved_style(
     is Some(lh) {
     text.line_height = lh
   }
-  if resolved.letter_spacing is Some(ls) {
+  if resolved.resolved_letter_spacing_points(fallback_font_size=text.font_size)
+    is Some(ls) {
     text.letter_spacing = ls
   }
   if resolved.text_align is Some(ta) {
@@ -376,15 +342,18 @@ fn finalize_resolved_style(
   if resolved.text_decoration is Some(td) {
     text.text_decoration = tw_text_decoration_code(td)
   }
+  own_mask = own_mask | resolved.own_text_mask
   // 3. Typed state patches (`hover`, `active`, `focus`, `disabled`, `window_inactive`).
   let need_pre_state = !state_patches.is_empty() || inline_patch is Some(_)
   let pre_state_view = if need_pre_state { Some(view.to_view()) } else { None }
   let pre_state_text = if need_pre_state { Some(text.to_text()) } else { None }
+  let pre_state_own_mask = own_mask
   let full_states = effective_states |
     (if inherited.window_active { 0U } else { STATE_WINDOW_INACTIVE })
   for sp in state_patches {
     if (full_states & sp.0) == sp.0 {
       apply_visual_patch_into(view, text, sp.1, pre_state_view, pre_state_text)
+      own_mask = apply_patch_own_text_mask(own_mask, sp.1, pre_state_own_mask)
     }
   }
   // 4. Highest-priority inline overrides.
@@ -400,6 +369,7 @@ fn finalize_resolved_style(
   }
   if inline_patch is Some(ip) {
     apply_visual_patch_into(view, text, ip, pre_state_view, pre_state_text)
+    own_mask = apply_patch_own_text_mask(own_mask, ip, pre_state_own_mask)
     match ip.tint_color {
       Override(c) => explicit_tint = Some(c)
       Unset => explicit_tint = None
@@ -452,6 +422,9 @@ fn finalize_resolved_style(
       }
   }
   let final_text = text.to_text()
+  if final_text.color_explicit {
+    own_mask = own_mask | OWN_TEXT_COLOR
+  }
   let (system_opt, uses_intrinsic_measure) = match chrome_mode {
     Styled => (None, false)
     System(spec) => {
@@ -544,13 +517,10 @@ fn finalize_resolved_style(
     transition_layout,
     uses_intrinsic_measure,
   }
-  let mut tracked = user_entry.normal_compiled.tracked_states
-  match user_entry.inactive_compiled {
-    Some(ic) => tracked = tracked | ic.tracked_states
+  let mut tracked = user_entry.compiled.tracked_states
+  match base_entry {
+    Some(be) => tracked = tracked | be.compiled.tracked_states
     None => ()
-  }
-  if user_entry.has_window_inactive {
-    tracked = tracked | STATE_WINDOW_INACTIVE
   }
   for sp in state_patches {
     tracked = tracked | sp.0
@@ -567,5 +537,6 @@ fn finalize_resolved_style(
     tracked_states: tracked,
     deps,
     has_window_inactive: user_entry.has_window_inactive || base_has_inactive,
+    own_text_mask: own_mask,
   }
 }

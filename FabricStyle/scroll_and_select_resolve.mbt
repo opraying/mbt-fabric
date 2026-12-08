@@ -333,7 +333,6 @@ fn resolve_interactivity_entries(
   base_entry : ParsedClassEntry?,
   user_entry : ParsedClassEntry,
   tw_ctx : @Tailwind.TwContext,
-  window_active : Bool,
   rtl : Bool,
 ) -> InteractivityResolved {
   let user_select : Ref[UserSelectMode] = { val: Default, }
@@ -343,7 +342,7 @@ fn resolve_interactivity_entries(
   let cursor : Ref[CursorMode?] = { val: None, }
   if base_entry is Some(be) {
     apply_compiled_interactivity_list(
-      be.normal_compiled,
+      be.compiled,
       tw_ctx,
       rtl,
       user_select,
@@ -352,14 +351,9 @@ fn resolve_interactivity_entries(
       pointer_events,
       cursor,
     )
-    if !window_active && be.inactive_compiled is Some(ic) {
-      apply_compiled_interactivity_list(
-        ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
-      )
-    }
   }
   apply_compiled_interactivity_list(
-    user_entry.normal_compiled,
+    user_entry.compiled,
     tw_ctx,
     rtl,
     user_select,
@@ -368,11 +362,6 @@ fn resolve_interactivity_entries(
     pointer_events,
     cursor,
   )
-  if !window_active && user_entry.inactive_compiled is Some(ic) {
-    apply_compiled_interactivity_list(
-      ic, tw_ctx, rtl, user_select, scroll, touch_action, pointer_events, cursor,
-    )
-  }
   let tab_index = match user_entry.tab_index {
     Some(_) as ti => ti
     None =>

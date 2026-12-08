@@ -82,11 +82,7 @@ pub fn StyleEngine::theme_bits_for(
     return THEME_BIT_NONE
   }
   let entry = self.parse_entry(class_str)
-  let mut deps = entry.normal_compiled.deps
-  match entry.inactive_compiled {
-    Some(ic) => deps = deps | ic.deps
-    None => ()
-  }
+  let deps = entry.compiled.deps
   if (deps & (@Tailwind.TW_DEP_DARK | @Tailwind.TW_DEP_THEME)) == 0U {
     return THEME_BIT_NONE
   }
@@ -110,6 +106,9 @@ pub fn StyleEngine::theme_bits_for(
     }
     if core.has_prefix("bg-") {
       bits = bits | THEME_BIT_BG
+      if core.contains("gradient(") {
+        bits = bits | THEME_BIT_GRADIENT
+      }
     } else if core.has_prefix("text-") {
       bits = bits | THEME_BIT_TEXT
     } else if core.has_prefix("border-") {

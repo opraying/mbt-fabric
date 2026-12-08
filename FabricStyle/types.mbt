@@ -1,10 +1,14 @@
 ///|
 /// Window-inactive pseudo-state flag (`window-inactive:` variant) paired with `@Tailwind.TW_STATE_*`.
-pub const STATE_WINDOW_INACTIVE : UInt32 = 0x100000U
+pub const STATE_WINDOW_INACTIVE : UInt32 = @Tailwind.TW_STATE_WINDOW_INACTIVE
 
 ///|
 /// Dependency bitmask for safe-area padding utilities (`p-safe`, `px-safe`, `py-safe`, `pt-safe`, `pr-safe`, `pb-safe`, `pl-safe`, `ps-safe`, `pe-safe`).
 pub const TW_DEP_SAFE_AREA : UInt32 = @Tailwind.TW_DEP_SAFE_AREA
+
+///|
+/// Dependency bitmask for host window active/inactive state (`window-inactive:`).
+pub const TW_DEP_WINDOW_ACTIVE : UInt32 = @Tailwind.TW_DEP_WINDOW_ACTIVE
 
 ///|
 /// Dynamic dependency bitmask covering all runtime-varying Tailwind variant inputs.
@@ -21,7 +25,8 @@ pub const DYNAMIC_DEPS_MASK : UInt32 = @Tailwind.TW_DEP_DARK |
   @Tailwind.TW_DEP_CURRENT_COLOR |
   @Tailwind.TW_DEP_DATA |
   @Tailwind.TW_DEP_CONTAINER |
-  @Tailwind.TW_DEP_SAFE_AREA
+  @Tailwind.TW_DEP_SAFE_AREA |
+  @Tailwind.TW_DEP_WINDOW_ACTIVE
 
 ///|
 /// Native OS control size scale (maps to AppKit `NSControlSize`, UIKit/GTK/Win32 compact/regular/large metrics).

@@ -4,8 +4,7 @@
 
 ///|
 priv struct ParsedClassEntry {
-  normal_compiled : @Tailwind.CompiledClassList
-  inactive_compiled : @Tailwind.CompiledClassList?
+  compiled : @Tailwind.CompiledClassList
   appearance_hint : Int32 // 0 = none, 1 = appearance-none (Styled), 2 = appearance-auto (System)
   has_window_inactive : Bool
   has_transition_layout : Bool
@@ -40,6 +39,7 @@ pub(all) struct ResolvedNodeStyle {
   tracked_states : UInt32
   deps : UInt32
   has_window_inactive : Bool
+  own_text_mask : Int32
 }
 
 ///|
@@ -122,10 +122,8 @@ fn StyleEngine::parse_entry(
     Some(e) => return e
     None => ()
   }
-  let normal_buf = StringBuilder()
-  let inactive_buf = StringBuilder()
-  let mut has_normal = false
-  let mut has_inactive = false
+  let norm_buf = StringBuilder()
+  let mut has_tok = false
   let mut has_transition_layout = false
   let mut appearance_hint = 0
   let mut tab_index : Int32? = None
@@ -149,38 +147,23 @@ fn StyleEngine::parse_entry(
       }
       None => ()
     }
-    if tok.has_prefix("window-inactive:") {
-      let rest = tok[16:]
-      if !rest.is_empty() {
-        if has_inactive {
-          inactive_buf.write_char(' ')
-        }
-        inactive_buf.write_string(normalize_interactivity_token(rest))
-        has_inactive = true
-      }
-    } else {
-      if has_normal {
-        normal_buf.write_char(' ')
-      }
-      normal_buf.write_string(normalize_interactivity_token(tok))
-      has_normal = true
+    if has_tok {
+      norm_buf.write_char(' ')
     }
+    norm_buf.write_string(normalize_interactivity_token(tok))
+    has_tok = true
   }
-  let normal_compiled = if has_normal {
-    self.compiler.compile(normal_buf.to_string())
+  let compiled = if has_tok {
+    self.compiler.compile(norm_buf.to_string())
   } else {
     @Tailwind.CompiledClassList::empty()
   }
-  let inactive_compiled = if has_inactive {
-    Some(self.compiler.compile(inactive_buf.to_string()))
-  } else {
-    None
-  }
+  let has_window_inactive = (compiled.deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) !=
+    0U
   let entry : ParsedClassEntry = {
-    normal_compiled,
-    inactive_compiled,
+    compiled,
     appearance_hint,
-    has_window_inactive: has_inactive,
+    has_window_inactive,
     has_transition_layout,
     tab_index,
   }
@@ -200,13 +183,7 @@ pub fn StyleEngine::class_deps(
   if class_str.is_empty() {
     return 0U
   }
-  let entry = self.parse_entry(class_str)
-  let mut deps = entry.normal_compiled.deps
-  match entry.inactive_compiled {
-    Some(ic) => deps = deps | ic.deps
-    None => ()
-  }
-  deps
+  self.parse_entry(class_str).compiled.deps
 }
 
 ///|
@@ -218,16 +195,7 @@ pub fn StyleEngine::tracked_states(
   if class_str.is_empty() {
     return 0U
   }
-  let entry = self.parse_entry(class_str)
-  let mut bits = entry.normal_compiled.tracked_states
-  match entry.inactive_compiled {
-    Some(ic) => bits = bits | ic.tracked_states
-    None => ()
-  }
-  if entry.has_window_inactive {
-    bits = bits | STATE_WINDOW_INACTIVE
-  }
-  bits
+  self.parse_entry(class_str).compiled.tracked_states
 }
 
 ///|
@@ -242,8 +210,7 @@ pub fn StyleEngine::has_dynamic_deps(
     return false
   }
   let entry = self.parse_entry(class_str)
-  entry.has_window_inactive ||
-  (entry.normal_compiled.deps & DYNAMIC_DEPS_MASK) != 0U
+  entry.has_window_inactive || (entry.compiled.deps & DYNAMIC_DEPS_MASK) != 0U
 }
 
 ///|
@@ -264,12 +231,7 @@ pub fn StyleEngine::should_restyle(
     return true
   }
   let diff = prev_ctx.diff_deps(next_ctx)
-  let inactive_deps = match entry.inactive_compiled {
-    Some(ic) => ic.deps
-    None => 0U
-  }
-  let deps = entry.normal_compiled.deps | inactive_deps
-  (deps & diff) != 0U
+  (entry.compiled.deps & diff) != 0U
 }
 
 ///|
