@@ -381,6 +381,33 @@ fn finalize_resolved_style(
   }
   if !resolved.box_shadows.is_empty() {
     view.shadows = resolved.box_shadows
+    // `[--tw-shadow-color:var(--color-primary-edge)]`: CSS recolors every
+    // outer layer of the element's own shadow (`var(--tw-shadow-color, …)`).
+    // Resolved here, against the live appearance, so dark-only edge tokens
+    // (e.g. Pixel's neon clash) match the Web.
+    match resolved.custom_props.get("--tw-shadow-color") {
+      Some(raw) =>
+        match
+          resolve_css_paint_color(
+            raw,
+            design,
+            dark=inherited.dark,
+            current=text.color,
+          ) {
+          Some(c) => {
+            let u = c.to_u32()
+            view.shadows = resolved.box_shadows.map(fn(l) {
+              if l.inset {
+                l
+              } else {
+                { ..l, color: u, token: "", }
+              }
+            })
+          }
+          None => ()
+        }
+      None => ()
+    }
   }
   if resolved.gradient is Some(g) {
     view.gradient = Some(g)

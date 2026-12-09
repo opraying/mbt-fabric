@@ -483,3 +483,29 @@ test "tailwind 0.5.0 signature styles: token-painted shadows & ring theme pass" 
   assert_true(dark_shadows.iter().any(fn(s) { Some(s.color) == dark_edge }))
   assert_true(dark_shadows.iter().any(fn(s) { Some(s.color) == dark_halo }))
 }
+
+///|
+test "[--tw-shadow-color:var(--color-*)] recolors the shadow per appearance" {
+  let design = @TailwindTokens.vaporwave_pixel_design_system()
+  let engine = @FabricStyle.StyleEngine::new(design~)
+  let cls = "bg-primary shadow-(--shadow-control) [--tw-shadow-color:var(--color-primary-edge)]"
+  let light_ctx = @FabricStyle.InheritedContext::default()
+  let dark_ctx : @FabricStyle.InheritedContext = { ..light_ctx, dark: true, }
+  let want_light = design.resolve_color("primary-edge", dark=false)
+  let want_dark = design.resolve_color("primary-edge", dark=true)
+  assert_true(want_light is Some(_) && want_dark is Some(_))
+  assert_true(want_light != want_dark)
+  let light = engine.resolve(class_str=cls, inherited=light_ctx).visuals.view.shadows
+  let dark = engine.resolve(class_str=cls, inherited=dark_ctx).visuals.view.shadows
+  assert_true(light.length() > 0 && dark.length() > 0)
+  assert_true(
+    light.iter().all(fn(s) { s.inset || Some(s.color) == want_light }),
+  )
+  assert_true(dark.iter().all(fn(s) { s.inset || Some(s.color) == want_dark }))
+  // Without the override the shadow keeps its own edge token.
+  let plain = engine.resolve(
+      class_str="bg-primary shadow-(--shadow-control)",
+      inherited=dark_ctx,
+    ).visuals.view.shadows
+  assert_true(plain.iter().all(fn(s) { Some(s.color) != want_dark }))
+}
