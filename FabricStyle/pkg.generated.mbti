@@ -144,6 +144,7 @@ pub(all) struct InheritedContext {
   line_height : Double
   letter_spacing : Double
   text_align : Int32
+  text_transform : Int32
   dark : Bool
   window_active : Bool
   reduce_motion : Bool
@@ -461,6 +462,7 @@ pub(all) struct TextVisuals {
   max_lines : Int32
   text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
+  text_transform : Int32
 }
 pub fn TextVisuals::default() -> Self
 
@@ -595,6 +597,7 @@ pub(all) struct VisualPatch {
   max_lines : PatchVal[Int32]
   text_decoration : PatchVal[Int32]
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
+  text_transform : PatchVal[Int32]
   system : PatchVal[SystemWidgetVisuals?]
 }
 pub fn VisualPatch::affects_layout(Self) -> Bool

@@ -32,6 +32,7 @@ pub(all) struct VisualPatch {
   max_lines : PatchVal[Int32]
   text_decoration : PatchVal[Int32]
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
+  text_transform : PatchVal[Int32]
   system : PatchVal[SystemWidgetVisuals?]
 }
 
@@ -87,6 +88,7 @@ pub fn diff_visuals(
         max_lines: Set(next.text.max_lines),
         text_decoration: Set(next.text.text_decoration),
         placeholder_color: Set(next.text.placeholder_color),
+        text_transform: Set(next.text.text_transform),
         system: Set(next.system),
       }
       (patch, true)
@@ -172,6 +174,11 @@ pub fn diff_visuals(
           next.text.placeholder_color,
           changed,
         ),
+        text_transform: diff_value(
+          p.text.text_transform,
+          next.text.text_transform,
+          changed,
+        ),
         system: diff_value(p.system, next.system, changed),
       }
       (patch, changed.val)
@@ -249,6 +256,7 @@ pub fn VisualPatch::is_empty(self : VisualPatch) -> Bool {
   !patch_is_set(self.max_lines) &&
   !patch_is_set(self.text_decoration) &&
   !patch_is_set(self.placeholder_color) &&
+  !patch_is_set(self.text_transform) &&
   !patch_is_set(self.system)
 }
 
@@ -264,6 +272,7 @@ fn VisualPatch::affects_core_layout(self : VisualPatch) -> Bool {
   patch_is_set(self.italic) ||
   patch_is_set(self.line_height) ||
   patch_is_set(self.letter_spacing) ||
+  patch_is_set(self.text_transform) ||
   patch_is_set(self.max_lines)
 }
 

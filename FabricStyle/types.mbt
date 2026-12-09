@@ -295,6 +295,7 @@ pub fn ViewVisuals::is_visually_empty(self : ViewVisuals) -> Bool {
 /// Canonical resolved typography properties (after CSS inheritance).
 /// `text_align`: `0=Start/Left`, `1=Center`, `2=End/Right`, `3=Justify`.
 /// `text_decoration`: `0=None`, `1=Underline`, `2=LineThrough`, `3=Overline`, `4=UnderlineLineThrough`.
+/// `text_transform` (inherited): `0=None`, `1=Uppercase`, `2=Lowercase`, `3=Capitalize`.
 #derive(Eq, @debug.Debug)
 pub(all) struct TextVisuals {
   color : @TailwindTokens.RgbaColor
@@ -309,6 +310,7 @@ pub(all) struct TextVisuals {
   max_lines : Int32
   text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
+  text_transform : Int32
 }
 
 ///|
@@ -327,6 +329,7 @@ pub fn TextVisuals::default() -> TextVisuals {
     max_lines: 0,
     text_decoration: 0,
     placeholder_color: None,
+    text_transform: 0,
   }
 }
 
@@ -514,6 +517,7 @@ pub(all) struct InheritedContext {
   line_height : Double
   letter_spacing : Double
   text_align : Int32
+  text_transform : Int32
   dark : Bool
   window_active : Bool
   reduce_motion : Bool
@@ -541,6 +545,7 @@ pub fn InheritedContext::default() -> InheritedContext {
     line_height: 0.0,
     letter_spacing: 0.0,
     text_align: 0,
+    text_transform: 0,
     dark: false,
     window_active: true,
     reduce_motion: false,

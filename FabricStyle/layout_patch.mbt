@@ -251,7 +251,8 @@ fn LayoutStyleBuf::new(
       @Taffy.WritingDirection::Ltr
     },
     flex_grow: base.flex_grow,
-    flex_shrink: 0.0,
+    // CSS initial value: flex items shrink (`min-width: auto` still protects content).
+    flex_shrink: 1.0,
     flex_basis: base.flex_basis,
     align_items: @Taffy.AlignItems::Stretch,
     align_self: base.align_self,

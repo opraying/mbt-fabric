@@ -364,6 +364,9 @@ fn finalize_resolved_style(
   if resolved.text_decoration is Some(td) {
     text.text_decoration = tw_text_decoration_code(td)
   }
+  if resolved.text_transform is Some(tt) {
+    text.text_transform = tw_text_transform_code(tt)
+  }
   own_mask = own_mask | resolved.own_text_mask
   // 3. Typed state patches (`hover`, `active`, `focus`, `disabled`, `window_inactive`).
   let need_pre_state = !state_patches.is_empty() || inline_patch is Some(_)
@@ -507,6 +510,7 @@ fn finalize_resolved_style(
     line_height: final_text.line_height,
     letter_spacing: final_text.letter_spacing,
     text_align: final_text.text_align,
+    text_transform: final_text.text_transform,
     custom_props: next_custom_props,
   }
   let layout = to_taffy_style(

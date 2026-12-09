@@ -145,6 +145,16 @@ fn tw_text_align_code(a : @TailwindTokens.TextAlign) -> Int32 {
 }
 
 ///|
+fn tw_text_transform_code(t : @TailwindTokens.TextTransform) -> Int32 {
+  match t {
+    Uppercase => 1
+    Lowercase => 2
+    Capitalize => 3
+    _ => 0
+  }
+}
+
+///|
 fn tw_text_decoration_code(d : @TailwindTokens.TextDecoration) -> Int32 {
   match d {
     None_ => 0
@@ -298,6 +308,7 @@ priv struct TextVisualsBuf {
   mut max_lines : Int32
   mut text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
+  mut text_transform : Int32
 }
 
 ///|
@@ -317,6 +328,7 @@ fn TextVisualsBuf::from_inherited(
     max_lines: 0,
     text_decoration: 0,
     placeholder_color: None,
+    text_transform: inherited.text_transform,
   }
 }
 
@@ -335,6 +347,7 @@ fn TextVisualsBuf::to_text(self : TextVisualsBuf) -> TextVisuals {
     max_lines: self.max_lines,
     text_decoration: self.text_decoration,
     placeholder_color: self.placeholder_color,
+    text_transform: self.text_transform,
   }
 }
 
