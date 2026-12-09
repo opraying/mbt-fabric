@@ -232,6 +232,7 @@ priv struct ViewVisualsBuf {
   mut outline : @TailwindTokens.OutlineSpec?
   mut shadows : Array[@TailwindTokens.BoxShadowSpec]
   mut gradient : @TailwindTokens.GradientSpec?
+  mut background_paint : BackgroundPaint?
   mut filter : @TailwindTokens.FilterSpec?
   mut backdrop_filter : @TailwindTokens.FilterSpec?
   mut opacity : Double
@@ -255,6 +256,7 @@ fn ViewVisualsBuf::default() -> ViewVisualsBuf {
     outline: None,
     shadows: [],
     gradient: None,
+    background_paint: None,
     filter: None,
     backdrop_filter: None,
     opacity: 1.0,
@@ -279,6 +281,7 @@ fn ViewVisualsBuf::to_view(self : ViewVisualsBuf) -> ViewVisuals {
     outline: self.outline,
     shadows: self.shadows,
     gradient: self.gradient,
+    background_paint: self.background_paint,
     filter: self.filter,
     backdrop_filter: self.backdrop_filter,
     opacity: self.opacity,

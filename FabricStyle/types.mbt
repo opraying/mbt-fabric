@@ -221,6 +221,8 @@ pub(all) struct ViewVisuals {
   outline : @TailwindTokens.OutlineSpec?
   shadows : Array[@TailwindTokens.BoxShadowSpec]
   gradient : @TailwindTokens.GradientSpec?
+  /// Multi-layer CSS `background-image` (ambient canvases, repeat textures).
+  background_paint : BackgroundPaint?
   filter : @TailwindTokens.FilterSpec?
   backdrop_filter : @TailwindTokens.FilterSpec?
   opacity : Double
@@ -245,6 +247,7 @@ pub fn ViewVisuals::default() -> ViewVisuals {
     outline: None,
     shadows: [],
     gradient: None,
+    background_paint: None,
     filter: None,
     backdrop_filter: None,
     opacity: 1.0,
@@ -277,6 +280,7 @@ pub fn ViewVisuals::is_visually_empty(self : ViewVisuals) -> Bool {
   !has_outline &&
   self.shadows.is_empty() &&
   self.gradient is None &&
+  self.background_paint is None &&
   self.filter is None &&
   self.backdrop_filter is None &&
   self.opacity == 1.0 &&

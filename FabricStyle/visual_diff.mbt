@@ -9,6 +9,7 @@ pub(all) struct VisualPatch {
   outline : PatchVal[@TailwindTokens.OutlineSpec?]
   shadows : PatchVal[Array[@TailwindTokens.BoxShadowSpec]]
   gradient : PatchVal[@TailwindTokens.GradientSpec?]
+  background_paint : PatchVal[BackgroundPaint?]
   filter : PatchVal[@TailwindTokens.FilterSpec?]
   backdrop_filter : PatchVal[@TailwindTokens.FilterSpec?]
   opacity : PatchVal[Double]
@@ -66,6 +67,7 @@ pub fn diff_visuals(
         outline: Set(next.view.outline),
         shadows: Set(next.view.shadows),
         gradient: Set(next.view.gradient),
+        background_paint: Set(next.view.background_paint),
         filter: Set(next.view.filter),
         backdrop_filter: Set(next.view.backdrop_filter),
         opacity: Set(next.view.opacity),
@@ -113,6 +115,11 @@ pub fn diff_visuals(
         outline: diff_value(p.view.outline, next.view.outline, changed),
         shadows: diff_value(p.view.shadows, next.view.shadows, changed),
         gradient: diff_value(p.view.gradient, next.view.gradient, changed),
+        background_paint: diff_value(
+          p.view.background_paint,
+          next.view.background_paint,
+          changed,
+        ),
         filter: diff_value(p.view.filter, next.view.filter, changed),
         backdrop_filter: diff_value(
           p.view.backdrop_filter,
@@ -240,6 +247,7 @@ pub fn VisualPatch::is_empty(self : VisualPatch) -> Bool {
   !patch_is_set(self.outline) &&
   !patch_is_set(self.shadows) &&
   !patch_is_set(self.gradient) &&
+  !patch_is_set(self.background_paint) &&
   !patch_is_set(self.filter) &&
   !patch_is_set(self.backdrop_filter) &&
   !patch_is_set(self.opacity) &&

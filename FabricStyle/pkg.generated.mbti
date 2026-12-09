@@ -69,7 +69,13 @@ pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : 
 
 pub fn merge_classes(StringView, StringView) -> String
 
+pub fn parse_background_paint(String, @TailwindTokens.DesignSystemSpec, size? : String, blend? : String, dark? : Bool, current_color? : @TailwindTokens.RgbaColor) -> BackgroundPaint?
+
 pub fn parse_text_shadows(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, font_size? : Double, current_color? : @TailwindTokens.RgbaColor) -> Array[TextShadow]
+
+pub fn resolve_css_paint_color(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, current? : @TailwindTokens.RgbaColor) -> @TailwindTokens.RgbaColor?
+
+pub fn resolve_css_var_value(String, @TailwindTokens.DesignSystemSpec) -> String
 
 pub fn resolve_system_chrome(SystemChromeSpec, Double?, @TailwindTokens.RgbaColor?, String?, TextVisuals, Bool, Bool, explicit_tint? : @TailwindTokens.RgbaColor, explicit_control_size? : ControlSize) -> SystemWidgetVisuals
 
@@ -82,6 +88,45 @@ pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BackgroundLayer {
+  kind : BackgroundLayerKind
+  stops : Array[BackgroundStop]
+  repeating : Bool
+}
+pub fn BackgroundLayer::line_length(Self, Double, Double) -> Double
+pub fn BackgroundLayer::radial_geometry(Self, Double, Double) -> (Double, Double, Double, Double)
+pub fn BackgroundLayer::unit_stops(Self, Double, Double) -> Array[(@TailwindTokens.RgbaColor, Double)]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackgroundLayerKind {
+  Linear(Double)
+  Radial(Bool, Double, Double, BackgroundRadialSize)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackgroundPaint {
+  layers : Array[BackgroundLayer]
+  size : (Double, Double)?
+  blend : String
+}
+pub fn BackgroundPaint::rasterize(Self, Int32, Int32, scale? : Double) -> Bytes
+pub fn BackgroundPaint::tile_size(Self) -> (Double, Double)?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BackgroundRadialSize {
+  FarthestCorner
+  Fraction(Double, Double)
+  Fixed(Double, Double)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackgroundStop {
+  color : @TailwindTokens.RgbaColor
+  pos : Double
+  px : Bool
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum ChromeMode {
   Styled
@@ -561,6 +606,7 @@ pub(all) struct ViewVisuals {
   outline : @TailwindTokens.OutlineSpec?
   shadows : Array[@TailwindTokens.BoxShadowSpec]
   gradient : @TailwindTokens.GradientSpec?
+  background_paint : BackgroundPaint?
   filter : @TailwindTokens.FilterSpec?
   backdrop_filter : @TailwindTokens.FilterSpec?
   opacity : Double
@@ -586,6 +632,7 @@ pub(all) struct VisualPatch {
   outline : PatchVal[@TailwindTokens.OutlineSpec?]
   shadows : PatchVal[Array[@TailwindTokens.BoxShadowSpec]]
   gradient : PatchVal[@TailwindTokens.GradientSpec?]
+  background_paint : PatchVal[BackgroundPaint?]
   filter : PatchVal[@TailwindTokens.FilterSpec?]
   backdrop_filter : PatchVal[@TailwindTokens.FilterSpec?]
   opacity : PatchVal[Double]

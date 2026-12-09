@@ -400,6 +400,33 @@ fn finalize_resolved_style(
   if resolved.opacity != 1.0 {
     view.opacity = resolved.opacity
   }
+  // Arbitrary paint properties tailwind keeps raw: multi-layer
+  // `background-image` (+ size / blend) and `[opacity:var(--token)]`.
+  if !resolved.custom_props.is_empty() {
+    if resolved.custom_props.get("background-image") is Some(img) {
+      view.background_paint = parse_background_paint(
+        img,
+        design,
+        size=resolved.custom_props.get("background-size").unwrap_or("auto"),
+        blend=match resolved.custom_props.get("mix-blend-mode") {
+          Some(b) => b
+          None => resolved.mix_blend_mode.unwrap_or("normal")
+        },
+        dark=inherited.dark,
+        current_color=text.color,
+      )
+    }
+    if resolved.custom_props.get("opacity") is Some(op) {
+      let v : Double? = Some(
+        @string.parse_double(resolve_css_var_value(op, design)),
+      ) catch {
+        _ => None
+      }
+      if v is Some(x) {
+        view.opacity = x.max(0.0).min(1.0)
+      }
+    }
+  }
   if !resolved.transforms.is_empty() {
     view.transform = extract_transform_2d(resolved.transforms)
   }
@@ -580,6 +607,7 @@ fn finalize_resolved_style(
         view.border_sides = None
         view.shadows = []
         view.gradient = None
+        view.background_paint = None
         view.outline = None
       }
       (Some(sys), true)
