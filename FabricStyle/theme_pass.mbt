@@ -117,7 +117,9 @@ pub fn StyleEngine::theme_bits_for(
       bits = bits | THEME_BIT_OUTLINE
     } else if core.has_prefix("accent-") {
       bits = bits | THEME_BIT_ACCENT
-    } else if core.has_prefix("shadow-") {
+    } else if core.has_prefix("shadow-") ||
+      core.has_prefix("inset-shadow-") ||
+      core.has_prefix("ring-") {
       bits = bits | THEME_BIT_SHADOW
     } else if core.has_prefix("from-") ||
       core.has_prefix("via-") ||

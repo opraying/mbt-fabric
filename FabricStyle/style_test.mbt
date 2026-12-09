@@ -427,3 +427,59 @@ test "scroll CSS cascade: behavior, snap, padding/margin, overscroll, ordering, 
   assert_eq(scaled.pad_left, Some(48.0))
   assert_eq(scaled.padding_left_css(), "48px")
 }
+
+///|
+test "tailwind 0.5.0 signature styles: token-painted shadows & ring theme pass" {
+  let design = @TailwindTokens.joyful_tactile_design_system()
+  let engine = @FabricStyle.StyleEngine::new(design~)
+  let cls = "bg-card shadow-(--shadow-card) ring-2 ring-focus-halo"
+  let bits = engine.theme_bits_for(cls)
+  assert_true((bits & @FabricStyle.THEME_BIT_BG) != 0U)
+  assert_true((bits & @FabricStyle.THEME_BIT_SHADOW) != 0U)
+  assert_true(
+    (engine.theme_bits_for("ring-focus-halo") & @FabricStyle.THEME_BIT_SHADOW) !=
+    0U,
+  )
+  assert_true(
+    (
+      engine.theme_bits_for("dark:inset-shadow-sm") &
+      @FabricStyle.THEME_BIT_SHADOW
+    ) !=
+    0U,
+  )
+  assert_eq(
+    engine.theme_bits_for("inset-shadow-sm"),
+    @FabricStyle.THEME_BIT_NONE,
+  )
+
+  let light_ctx = @FabricStyle.InheritedContext::default()
+  let dark_ctx : @FabricStyle.InheritedContext = { ..light_ctx, dark: true, }
+  let r_light = engine.resolve(class_str=cls, inherited=light_ctx)
+  let light_shadows = r_light.visuals.view.shadows
+  assert_true(light_shadows.length() > 0)
+  let light_edge = design.resolve_color("edge", dark=false)
+  let dark_edge = design.resolve_color("edge", dark=true)
+  let light_halo = design.resolve_color("focus-halo", dark=false)
+  let dark_halo = design.resolve_color("focus-halo", dark=true)
+  assert_true(light_edge != dark_edge)
+  assert_true(light_shadows.iter().any(fn(s) { Some(s.color) == light_edge }))
+  assert_true(light_shadows.iter().any(fn(s) { Some(s.color) == light_halo }))
+
+  let patches = engine.resolve_color_only_theme_pass(
+    [
+      {
+        node_id: 1,
+        class_str: cls,
+        states: 0U,
+        bits,
+        prev_visuals: r_light.visuals,
+      },
+    ],
+    dark_ctx,
+  )
+  assert_eq(patches.length(), 1)
+  let dark_shadows = patches[0].visuals.view.shadows
+  assert_true(dark_shadows.length() > 0)
+  assert_true(dark_shadows.iter().any(fn(s) { Some(s.color) == dark_edge }))
+  assert_true(dark_shadows.iter().any(fn(s) { Some(s.color) == dark_halo }))
+}
