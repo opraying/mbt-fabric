@@ -69,6 +69,8 @@ pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : 
 
 pub fn merge_classes(StringView, StringView) -> String
 
+pub fn parse_text_shadows(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, font_size? : Double, current_color? : @TailwindTokens.RgbaColor) -> Array[TextShadow]
+
 pub fn resolve_system_chrome(SystemChromeSpec, Double?, @TailwindTokens.RgbaColor?, String?, TextVisuals, Bool, Bool, explicit_tint? : @TailwindTokens.RgbaColor, explicit_control_size? : ControlSize) -> SystemWidgetVisuals
 
 pub fn spring_progress(Double, Double, Double, Double, velocity? : Double) -> Double
@@ -450,6 +452,14 @@ pub(all) struct SystemWidgetVisuals {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct TextShadow {
+  dx : Double
+  dy : Double
+  blur : Double
+  color : @TailwindTokens.RgbaColor
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TextVisuals {
   color : @TailwindTokens.RgbaColor
   color_explicit : Bool
@@ -464,6 +474,7 @@ pub(all) struct TextVisuals {
   text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
   text_transform : Int32
+  text_shadows : Array[TextShadow]
 }
 pub fn TextVisuals::default() -> Self
 
@@ -599,6 +610,7 @@ pub(all) struct VisualPatch {
   text_decoration : PatchVal[Int32]
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
   text_transform : PatchVal[Int32]
+  text_shadows : PatchVal[Array[TextShadow]]
   system : PatchVal[SystemWidgetVisuals?]
 }
 pub fn VisualPatch::affects_layout(Self) -> Bool

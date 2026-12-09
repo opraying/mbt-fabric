@@ -309,6 +309,7 @@ priv struct TextVisualsBuf {
   mut text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
   mut text_transform : Int32
+  mut text_shadows : Array[TextShadow]
 }
 
 ///|
@@ -329,6 +330,7 @@ fn TextVisualsBuf::from_inherited(
     text_decoration: 0,
     placeholder_color: None,
     text_transform: inherited.text_transform,
+    text_shadows: [],
   }
 }
 
@@ -348,6 +350,7 @@ fn TextVisualsBuf::to_text(self : TextVisualsBuf) -> TextVisuals {
     text_decoration: self.text_decoration,
     placeholder_color: self.placeholder_color,
     text_transform: self.text_transform,
+    text_shadows: self.text_shadows,
   }
 }
 

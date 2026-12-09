@@ -311,6 +311,8 @@ pub(all) struct TextVisuals {
   text_decoration : Int32
   placeholder_color : @TailwindTokens.RgbaColor?
   text_transform : Int32
+  /// Own (non-inherited) CSS `text-shadow` layers, first layer on top.
+  text_shadows : Array[TextShadow]
 }
 
 ///|
@@ -330,6 +332,7 @@ pub fn TextVisuals::default() -> TextVisuals {
     text_decoration: 0,
     placeholder_color: None,
     text_transform: 0,
+    text_shadows: [],
   }
 }
 

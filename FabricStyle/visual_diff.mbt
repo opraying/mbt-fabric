@@ -33,6 +33,7 @@ pub(all) struct VisualPatch {
   text_decoration : PatchVal[Int32]
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
   text_transform : PatchVal[Int32]
+  text_shadows : PatchVal[Array[TextShadow]]
   system : PatchVal[SystemWidgetVisuals?]
 }
 
@@ -89,6 +90,7 @@ pub fn diff_visuals(
         text_decoration: Set(next.text.text_decoration),
         placeholder_color: Set(next.text.placeholder_color),
         text_transform: Set(next.text.text_transform),
+        text_shadows: Set(next.text.text_shadows),
         system: Set(next.system),
       }
       (patch, true)
@@ -179,6 +181,11 @@ pub fn diff_visuals(
           next.text.text_transform,
           changed,
         ),
+        text_shadows: diff_value(
+          p.text.text_shadows,
+          next.text.text_shadows,
+          changed,
+        ),
         system: diff_value(p.system, next.system, changed),
       }
       (patch, changed.val)
@@ -257,6 +264,7 @@ pub fn VisualPatch::is_empty(self : VisualPatch) -> Bool {
   !patch_is_set(self.text_decoration) &&
   !patch_is_set(self.placeholder_color) &&
   !patch_is_set(self.text_transform) &&
+  !patch_is_set(self.text_shadows) &&
   !patch_is_set(self.system)
 }
 

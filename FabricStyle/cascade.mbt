@@ -228,9 +228,25 @@ pub fn StyleEngine::resolve(
   }
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
   let out = finalize_resolved_style(
-    corner_curve, resolved, class_props, interactivity, user_entry, base_entry, effective_base_patch,
-    base_patch, inline_patch, state_patches, inherited, effective_states, disabled,
-    default_chrome, chrome_override, default_row, parent_space_x, parent_space_y,
+    self.design,
+    corner_curve,
+    resolved,
+    class_props,
+    interactivity,
+    user_entry,
+    base_entry,
+    effective_base_patch,
+    base_patch,
+    inline_patch,
+    state_patches,
+    inherited,
+    effective_states,
+    disabled,
+    default_chrome,
+    chrome_override,
+    default_row,
+    parent_space_x,
+    parent_space_y,
     deps,
   )
   if memo_ok {
@@ -293,6 +309,7 @@ fn inherited_equal(a : InheritedContext, b : InheritedContext) -> Bool {
 ///|
 #inline(never)
 fn finalize_resolved_style(
+  design : @TailwindTokens.DesignSystemSpec,
   corner_curve : @TailwindTokens.CornerCurve,
   resolved : @Tailwind.ResolvedStyle,
   class_props : @Tailwind.ClassProps,
@@ -446,6 +463,15 @@ fn finalize_resolved_style(
   }
   if resolved.text_transform is Some(tt) {
     text.text_transform = tw_text_transform_code(tt)
+  }
+  if resolved.text_shadow is Some(raw) {
+    text.text_shadows = parse_text_shadows(
+      raw,
+      design,
+      dark=inherited.dark,
+      font_size=text.font_size,
+      current_color=text.color,
+    )
   }
   own_mask = own_mask | resolved.own_text_mask
   // 3. Typed state patches (`hover`, `active`, `focus`, `disabled`, `window_inactive`).
