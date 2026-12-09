@@ -3,7 +3,7 @@
 
 name = "opraying/fabric"
 
-version = "0.5.9"
+version = "0.5.10"
 
 repository = "https://github.com/opraying/mbt-fabric"
 
@@ -30,6 +30,6 @@ description = "Zero-FFI cross-platform retained UI shadow tree, 5-stage frame co
 
 import {
   "opraying/colors@0.4.1",
-  "opraying/taffy@0.3.7",
+  "opraying/taffy@0.3.8",
   "opraying/tailwind@0.5.5",
 }
