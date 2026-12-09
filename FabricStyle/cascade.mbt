@@ -3,6 +3,36 @@
 /// deps-masked two-level cache, and dual-mode (`Styled` vs `System`) chrome resolution.
 
 ///|
+/// Tailwind evaluation context for one `resolve` call. Only built on a cache
+/// miss / uncached path, so cache hits allocate no context or empty maps.
+fn build_tw_context(
+  inherited : InheritedContext,
+  tw_states : UInt32,
+  position : UInt32,
+  group_states : Map[String, UInt32]?,
+  peer_states : Map[String, UInt32]?,
+  data_attrs : Map[String, String]?,
+  aria_attrs : Map[String, String]?,
+) -> @Tailwind.TwContext {
+  {
+    ..@Tailwind.TwContext::default(),
+    dark: inherited.dark,
+    window_width: inherited.viewport_w,
+    window_height: inherited.viewport_h,
+    container_width: inherited.container_w,
+    rtl: inherited.rtl,
+    reduce_motion: inherited.reduce_motion,
+    states: tw_states,
+    position,
+    group_states: group_states.unwrap_or(Map([])),
+    peer_states: peer_states.unwrap_or(Map([])),
+    data_attrs: data_attrs.unwrap_or(Map([])),
+    aria_attrs: aria_attrs.unwrap_or(Map([])),
+    current_color: inherited.text_color.to_u32(),
+  }
+}
+
+///|
 /// Resolve a node's full layout, visuals, dual-mode chrome, and child inherited context
 /// with strict deterministic cascade order:
 /// 1. `inherited` context -> 2. `base_patch` / `base_class` -> 3. `parent_space` ->
@@ -33,28 +63,14 @@ pub fn StyleEngine::resolve(
     (states & STATE_WINDOW_INACTIVE) == 0U
   let tw_states = (effective_states & STATE_WINDOW_INACTIVE.lnot()) |
     (if effective_window_active { 0U } else { STATE_WINDOW_INACTIVE })
-  let tw_ctx : @Tailwind.TwContext = {
-    ..@Tailwind.TwContext::default(),
-    dark: inherited.dark,
-    window_width: inherited.viewport_w,
-    window_height: inherited.viewport_h,
-    container_width: inherited.container_w,
-    rtl: inherited.rtl,
-    reduce_motion: inherited.reduce_motion,
-    states: tw_states,
-    position,
-    group_states: group_states.unwrap_or(Map([])),
-    peer_states: peer_states.unwrap_or(Map([])),
-    data_attrs: data_attrs.unwrap_or(Map([])),
-    aria_attrs: aria_attrs.unwrap_or(Map([])),
-    current_color: inherited.text_color.to_u32(),
-  }
   let base_entry = if !base_class.is_empty() {
     Some(self.parse_entry(base_class))
   } else {
     None
   }
-  let user_entry = self.parse_entry(class_str)
+  // Own `class_str` once; reused for the parse, static and resolved cache keys.
+  let class_key = class_str.to_owned()
+  let user_entry = self.parse_entry_owned(class_key)
   let can_use_cache = base_entry is None &&
     group_states is None &&
     peer_states is None &&
@@ -79,8 +95,7 @@ pub fn StyleEngine::resolve(
     parent_space_y is None &&
     inherited == InheritedContext::default()
   if is_static_shareable {
-    let key = class_str.to_owned()
-    match self.static_style_cache.get(key) {
+    match self.static_style_cache.get(class_key) {
       Some(shared) => {
         self.cache_hits += 1L
         return shared
@@ -90,7 +105,7 @@ pub fn StyleEngine::resolve(
   }
   let (resolved, class_props, interactivity) = if can_use_cache {
     let ck : CacheKey = {
-      class_str: class_str.to_owned(),
+      class_str: class_key,
       design_key: self.design.cache_key(),
       dark: (deps & (@Tailwind.TW_DEP_DARK | @Tailwind.TW_DEP_THEME)) != 0U &&
       inherited.dark,
@@ -136,6 +151,10 @@ pub fn StyleEngine::resolve(
       }
       None => {
         self.cache_misses += 1L
+        let tw_ctx = build_tw_context(
+          inherited, tw_states, position, group_states, peer_states, data_attrs,
+          aria_attrs,
+        )
         let rs = @Tailwind.ResolvedStyle::default()
         let cp = @Tailwind.ClassProps::default()
         user_entry.compiled.apply_with_props_typed(tw_ctx, self.design, rs, cp)
@@ -153,6 +172,9 @@ pub fn StyleEngine::resolve(
       }
     }
   } else {
+    let tw_ctx = build_tw_context(
+      inherited, tw_states, position, group_states, peer_states, data_attrs, aria_attrs,
+    )
     let rs = @Tailwind.ResolvedStyle::default()
     let cp = @Tailwind.ClassProps::default()
     match base_entry {
@@ -195,7 +217,7 @@ pub fn StyleEngine::resolve(
     if self.static_style_cache.length() >= 4096 {
       self.static_style_cache.clear()
     }
-    self.static_style_cache[class_str.to_owned()] = out
+    self.static_style_cache[class_key] = out
   }
   out
 }
@@ -457,11 +479,12 @@ fn finalize_resolved_style(
   let final_view = view.to_view()
   // Compute child InheritedContext (propagating typography + `--*` CSS custom props).
   let mut has_css_vars = false
-  resolved.custom_props.each(fn(k, _v) {
+  for k, _ in resolved.custom_props {
     if k.has_prefix("--") {
       has_css_vars = true
+      break
     }
-  })
+  }
   let next_custom_props = if !has_css_vars {
     inherited.custom_props
   } else {

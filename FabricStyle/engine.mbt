@@ -117,7 +117,16 @@ fn StyleEngine::parse_entry(
   self : StyleEngine,
   class_str : StringView,
 ) -> ParsedClassEntry {
-  let key = class_str.to_owned()
+  self.parse_entry_owned(class_str.to_owned())
+}
+
+///|
+/// `parse_entry` for a caller that already owns the key string.
+fn StyleEngine::parse_entry_owned(
+  self : StyleEngine,
+  key : String,
+) -> ParsedClassEntry {
+  let class_str = key[:]
   match self.parsed_cache.get(key) {
     Some(e) => return e
     None => ()

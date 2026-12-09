@@ -36,145 +36,147 @@ pub(all) struct VisualPatch {
 }
 
 ///|
-fn[T : Eq] diff_field(prev : T?, next : T, changed : Ref[Bool]) -> PatchVal[T] {
-  match prev {
-    Some(p) if p == next => Keep
-    _ => {
-      changed.val = true
-      Set(next)
-    }
+fn[T : Eq] diff_value(prev : T, next : T, changed : Ref[Bool]) -> PatchVal[T] {
+  if prev == next {
+    Keep
+  } else {
+    changed.val = true
+    Set(next)
   }
 }
 
 ///|
 /// Compute a reset-safe `VisualPatch` between `prev` and `next`, returning `(patch, any_changed)`.
+///
+/// Field comparisons read `prev` directly (no per-field `Option::map` closure
+/// or intermediate `Option` box); a missing `prev` sets every field.
 pub fn diff_visuals(
   prev : NodeVisuals?,
   next : NodeVisuals,
 ) -> (VisualPatch, Bool) {
-  let changed : Ref[Bool] = { val: false, }
-  let pv = match prev {
-    Some(p) => Some(p.view)
-    None => None
+  match prev {
+    None => {
+      let patch : VisualPatch = {
+        chrome_mode: Set(next.chrome_mode),
+        background: Set(next.view.background),
+        border_sides: Set(next.view.border_sides),
+        corner_radii: Set(next.view.corner_radii),
+        outline: Set(next.view.outline),
+        shadows: Set(next.view.shadows),
+        gradient: Set(next.view.gradient),
+        filter: Set(next.view.filter),
+        backdrop_filter: Set(next.view.backdrop_filter),
+        opacity: Set(next.view.opacity),
+        transform: Set(next.view.transform),
+        clips: Set(next.view.clips),
+        hidden: Set(next.view.hidden),
+        cursor: Set(next.view.cursor),
+        pointer_events: Set(next.view.pointer_events),
+        user_select: Set(next.view.user_select),
+        scroll: Set(next.view.scroll),
+        touch_action: Set(next.view.touch_action),
+        tab_index: Set(next.view.tab_index),
+        text_color: Set(next.text.color),
+        font_size: Set(next.text.font_size),
+        font_weight: Set(next.text.font_weight),
+        font_family: Set(next.text.font_family),
+        italic: Set(next.text.italic),
+        line_height: Set(next.text.line_height),
+        letter_spacing: Set(next.text.letter_spacing),
+        text_align: Set(next.text.text_align),
+        max_lines: Set(next.text.max_lines),
+        text_decoration: Set(next.text.text_decoration),
+        placeholder_color: Set(next.text.placeholder_color),
+        system: Set(next.system),
+      }
+      (patch, true)
+    }
+    Some(p) => {
+      let changed : Ref[Bool] = { val: false, }
+      let patch : VisualPatch = {
+        chrome_mode: diff_value(p.chrome_mode, next.chrome_mode, changed),
+        background: diff_value(p.view.background, next.view.background, changed),
+        border_sides: diff_value(
+          p.view.border_sides,
+          next.view.border_sides,
+          changed,
+        ),
+        corner_radii: diff_value(
+          p.view.corner_radii,
+          next.view.corner_radii,
+          changed,
+        ),
+        outline: diff_value(p.view.outline, next.view.outline, changed),
+        shadows: diff_value(p.view.shadows, next.view.shadows, changed),
+        gradient: diff_value(p.view.gradient, next.view.gradient, changed),
+        filter: diff_value(p.view.filter, next.view.filter, changed),
+        backdrop_filter: diff_value(
+          p.view.backdrop_filter,
+          next.view.backdrop_filter,
+          changed,
+        ),
+        opacity: diff_value(p.view.opacity, next.view.opacity, changed),
+        transform: diff_value(p.view.transform, next.view.transform, changed),
+        clips: diff_value(p.view.clips, next.view.clips, changed),
+        hidden: diff_value(p.view.hidden, next.view.hidden, changed),
+        cursor: diff_value(p.view.cursor, next.view.cursor, changed),
+        pointer_events: diff_value(
+          p.view.pointer_events,
+          next.view.pointer_events,
+          changed,
+        ),
+        user_select: diff_value(
+          p.view.user_select,
+          next.view.user_select,
+          changed,
+        ),
+        scroll: diff_value(p.view.scroll, next.view.scroll, changed),
+        touch_action: diff_value(
+          p.view.touch_action,
+          next.view.touch_action,
+          changed,
+        ),
+        tab_index: diff_value(p.view.tab_index, next.view.tab_index, changed),
+        text_color: diff_value(p.text.color, next.text.color, changed),
+        font_size: diff_value(p.text.font_size, next.text.font_size, changed),
+        font_weight: diff_value(
+          p.text.font_weight,
+          next.text.font_weight,
+          changed,
+        ),
+        font_family: diff_value(
+          p.text.font_family,
+          next.text.font_family,
+          changed,
+        ),
+        italic: diff_value(p.text.italic, next.text.italic, changed),
+        line_height: diff_value(
+          p.text.line_height,
+          next.text.line_height,
+          changed,
+        ),
+        letter_spacing: diff_value(
+          p.text.letter_spacing,
+          next.text.letter_spacing,
+          changed,
+        ),
+        text_align: diff_value(p.text.text_align, next.text.text_align, changed),
+        max_lines: diff_value(p.text.max_lines, next.text.max_lines, changed),
+        text_decoration: diff_value(
+          p.text.text_decoration,
+          next.text.text_decoration,
+          changed,
+        ),
+        placeholder_color: diff_value(
+          p.text.placeholder_color,
+          next.text.placeholder_color,
+          changed,
+        ),
+        system: diff_value(p.system, next.system, changed),
+      }
+      (patch, changed.val)
+    }
   }
-  let pt = match prev {
-    Some(p) => Some(p.text)
-    None => None
-  }
-  let patch : VisualPatch = {
-    chrome_mode: diff_field(
-      prev.map(fn(p) { p.chrome_mode }),
-      next.chrome_mode,
-      changed,
-    ),
-    background: diff_field(
-      pv.map(fn(v) { v.background }),
-      next.view.background,
-      changed,
-    ),
-    border_sides: diff_field(
-      pv.map(fn(v) { v.border_sides }),
-      next.view.border_sides,
-      changed,
-    ),
-    corner_radii: diff_field(
-      pv.map(fn(v) { v.corner_radii }),
-      next.view.corner_radii,
-      changed,
-    ),
-    outline: diff_field(pv.map(fn(v) { v.outline }), next.view.outline, changed),
-    shadows: diff_field(pv.map(fn(v) { v.shadows }), next.view.shadows, changed),
-    gradient: diff_field(
-      pv.map(fn(v) { v.gradient }),
-      next.view.gradient,
-      changed,
-    ),
-    filter: diff_field(pv.map(fn(v) { v.filter }), next.view.filter, changed),
-    backdrop_filter: diff_field(
-      pv.map(fn(v) { v.backdrop_filter }),
-      next.view.backdrop_filter,
-      changed,
-    ),
-    opacity: diff_field(pv.map(fn(v) { v.opacity }), next.view.opacity, changed),
-    transform: diff_field(
-      pv.map(fn(v) { v.transform }),
-      next.view.transform,
-      changed,
-    ),
-    clips: diff_field(pv.map(fn(v) { v.clips }), next.view.clips, changed),
-    hidden: diff_field(pv.map(fn(v) { v.hidden }), next.view.hidden, changed),
-    cursor: diff_field(pv.map(fn(v) { v.cursor }), next.view.cursor, changed),
-    pointer_events: diff_field(
-      pv.map(fn(v) { v.pointer_events }),
-      next.view.pointer_events,
-      changed,
-    ),
-    user_select: diff_field(
-      pv.map(fn(v) { v.user_select }),
-      next.view.user_select,
-      changed,
-    ),
-    scroll: diff_field(pv.map(fn(v) { v.scroll }), next.view.scroll, changed),
-    touch_action: diff_field(
-      pv.map(fn(v) { v.touch_action }),
-      next.view.touch_action,
-      changed,
-    ),
-    tab_index: diff_field(
-      pv.map(fn(v) { v.tab_index }),
-      next.view.tab_index,
-      changed,
-    ),
-    text_color: diff_field(pt.map(fn(t) { t.color }), next.text.color, changed),
-    font_size: diff_field(
-      pt.map(fn(t) { t.font_size }),
-      next.text.font_size,
-      changed,
-    ),
-    font_weight: diff_field(
-      pt.map(fn(t) { t.font_weight }),
-      next.text.font_weight,
-      changed,
-    ),
-    font_family: diff_field(
-      pt.map(fn(t) { t.font_family }),
-      next.text.font_family,
-      changed,
-    ),
-    italic: diff_field(pt.map(fn(t) { t.italic }), next.text.italic, changed),
-    line_height: diff_field(
-      pt.map(fn(t) { t.line_height }),
-      next.text.line_height,
-      changed,
-    ),
-    letter_spacing: diff_field(
-      pt.map(fn(t) { t.letter_spacing }),
-      next.text.letter_spacing,
-      changed,
-    ),
-    text_align: diff_field(
-      pt.map(fn(t) { t.text_align }),
-      next.text.text_align,
-      changed,
-    ),
-    max_lines: diff_field(
-      pt.map(fn(t) { t.max_lines }),
-      next.text.max_lines,
-      changed,
-    ),
-    text_decoration: diff_field(
-      pt.map(fn(t) { t.text_decoration }),
-      next.text.text_decoration,
-      changed,
-    ),
-    placeholder_color: diff_field(
-      pt.map(fn(t) { t.placeholder_color }),
-      next.text.placeholder_color,
-      changed,
-    ),
-    system: diff_field(prev.map(fn(p) { p.system }), next.system, changed),
-  }
-  (patch, changed.val)
 }
 
 ///|

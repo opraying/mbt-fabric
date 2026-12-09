@@ -9,7 +9,13 @@
 /// host transaction commit executes per frame.
 pub struct FrameCommitQueue {
   priv order : Array[Int32]
-  priv actions : Map[Int32, () -> Unit]
+  /// `key -> index` into `slots` (one hash op per enqueue instead of
+  /// `contains` + `set`).
+  priv index : Map[Int32, Int32]
+  /// Pending actions in first-enqueue order (parallel to `order`).
+  priv mut slots : Array[() -> Unit]
+  /// Recycled action array from the previous drain (double buffer).
+  priv mut spare : Array[() -> Unit]?
   priv mut total_commits : Int32
   priv mut total_actions : Int32
 }
@@ -17,7 +23,14 @@ pub struct FrameCommitQueue {
 ///|
 /// Construct an empty `FrameCommitQueue`.
 pub fn FrameCommitQueue::new() -> FrameCommitQueue {
-  { order: [], actions: Map([]), total_commits: 0, total_actions: 0, }
+  {
+    order: [],
+    index: Map([]),
+    slots: [],
+    spare: None,
+    total_commits: 0,
+    total_actions: 0,
+  }
 }
 
 ///|
@@ -28,10 +41,14 @@ pub fn FrameCommitQueue::enqueue(
   key : Int32,
   action : () -> Unit,
 ) -> Unit {
-  if !self.actions.contains(key) {
-    self.order.push(key)
+  match self.index.get(key) {
+    Some(i) => self.slots[i] = action
+    None => {
+      self.index.set(key, self.slots.length())
+      self.order.push(key)
+      self.slots.push(action)
+    }
   }
-  self.actions.set(key, action)
 }
 
 ///|
@@ -56,7 +73,8 @@ pub fn FrameCommitQueue::total_actions(self : FrameCommitQueue) -> Int32 {
 /// Discard all pending unexecuted actions without running them.
 pub fn FrameCommitQueue::clear(self : FrameCommitQueue) -> Unit {
   self.order.clear()
-  self.actions.clear()
+  self.index.clear()
+  self.slots.clear()
 }
 
 ///|
@@ -70,25 +88,26 @@ pub fn FrameCommitQueue::drain_in_single_commit(
   if self.order.is_empty() {
     return 0
   }
-  let keys = self.order.copy()
-  let batch : Array[() -> Unit] = Array(capacity=keys.length())
-  for k in keys {
-    match self.actions.get(k) {
-      Some(act) => batch.push(act)
-      None => ()
+  // Swap the pending actions out (re-entrant enqueues during `commit_scope`
+  // land in the next frame) and reuse the previous frame's array.
+  let batch = self.slots
+  self.slots = match self.spare {
+    Some(arr) => {
+      self.spare = None
+      arr
     }
+    None => []
   }
   self.order.clear()
-  self.actions.clear()
+  self.index.clear()
   let count = batch.length()
-  if count == 0 {
-    return 0
-  }
   commit_scope(fn() {
     for act in batch {
       act()
     }
   })
+  batch.clear()
+  self.spare = Some(batch)
   self.total_commits += 1
   self.total_actions += count
   count

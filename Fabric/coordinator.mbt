@@ -241,13 +241,17 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_transform(
   let op = clamp_opacity(opacity)
   self.nav.record_node_frame(id, frame)
   self.scrolls.set_viewport(id, frame.w, frame.h)
+  // Unchanged fast path: one lookup, no signature tuple / `Some` box. Every
+  // writer of `last_layout_emitted` also writes `node_transforms` and
+  // `node_opacities` with the same values (removals only drop the signature),
+  // so a signature hit means both maps already hold `transform` / `op`.
+  match self.last_layout_emitted.get(id) {
+    Some((f, t, o)) if o == op && f == frame && t == transform => return
+    _ => ()
+  }
   self.node_transforms.set(id, transform)
   self.node_opacities.set(id, op)
-  let sig = (frame, transform, op)
-  if self.last_layout_emitted.get(id) == Some(sig) {
-    return
-  }
-  self.last_layout_emitted.set(id, sig)
+  self.last_layout_emitted.set(id, (frame, transform, op))
   self.driver.apply_layout_and_transform(id, frame, transform, op)
 }
 
@@ -437,6 +441,12 @@ fn[D : ToolkitDriver] FabricCoordinator::sync_input_config(
 fn[D : ToolkitDriver] FabricCoordinator::sync_overlay_focus_trap(
   self : FabricCoordinator[D],
 ) -> Unit {
+  // No overlays: `resolve_focus_trap` would return `(active_focus_scope, None)`
+  // without side effects, so skip it (and its per-frame closure) entirely.
+  if self.nav.overlays.is_empty() {
+    self.sync_input_config()
+    return
+  }
   let (scope, move_to) = self.nav.resolve_focus_trap(self.elements.focused_id, scope_id => {
     self.elements.tab_stops(scope_root=scope_id).get(0)
   })
@@ -483,11 +493,21 @@ pub fn[D : ToolkitDriver] FabricCoordinator::step_display_frame(
 }
 
 ///|
+/// Move `src` into `dst`, keeping `src`'s capacity (no fresh array per frame
+/// when a subsystem has nothing to report).
+fn move_guest_events(dst : Array[GuestEvent], src : Array[GuestEvent]) -> Unit {
+  if src.length() > 0 {
+    dst.append(src)
+    src.clear()
+  }
+}
+
+///|
 fn[D] FabricCoordinator::flush_sub_events(self : FabricCoordinator[D]) -> Unit {
-  self.guest_events.append(self.scrolls.take_events())
-  self.guest_events.append(self.nav.take_events())
-  self.guest_events.append(self.elements.take_events())
-  self.guest_events.append(self.ax.take_events())
+  move_guest_events(self.guest_events, self.scrolls.pending_events)
+  move_guest_events(self.guest_events, self.nav.pending_events)
+  move_guest_events(self.guest_events, self.elements.pending_events)
+  move_guest_events(self.guest_events, self.ax.pending_events)
 }
 
 ///|
