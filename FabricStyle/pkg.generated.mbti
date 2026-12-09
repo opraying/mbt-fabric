@@ -69,7 +69,7 @@ pub fn measure_system_control(SystemPlatform, SystemWidgetKind, control_size? : 
 
 pub fn merge_classes(StringView, StringView) -> String
 
-pub fn parse_background_paint(String, @TailwindTokens.DesignSystemSpec, size? : String, blend? : String, dark? : Bool, current_color? : @TailwindTokens.RgbaColor) -> BackgroundPaint?
+pub fn parse_background_paint(String, @TailwindTokens.DesignSystemSpec, size? : String, blend? : String, attachment? : String, dark? : Bool, current_color? : @TailwindTokens.RgbaColor) -> BackgroundPaint?
 
 pub fn parse_text_shadows(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, font_size? : Double, current_color? : @TailwindTokens.RgbaColor) -> Array[TextShadow]
 
@@ -109,6 +109,7 @@ pub(all) struct BackgroundPaint {
   layers : Array[BackgroundLayer]
   size : (Double, Double)?
   blend : String
+  fixed : Bool
 }
 pub fn BackgroundPaint::rasterize(Self, Int32, Int32, scale? : Double) -> Bytes
 pub fn BackgroundPaint::tile_size(Self) -> (Double, Double)?

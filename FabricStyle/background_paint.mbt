@@ -44,11 +44,16 @@ pub(all) struct BackgroundLayer {
 /// A resolved multi-layer CSS `background-image` (first layer on top), with
 /// its `background-size` tile (CSS px; `None` = one image covering the box) and
 /// `mix-blend-mode` keyword (`"normal"` when unset).
+///
+/// `fixed` is `background-attachment: fixed`: the image box is the node's
+/// width by the height of the nearest scroll viewport and stays put while the
+/// node scrolls (clipped to the node), like a `sticky top-0 h-screen` layer.
 #derive(Eq, @debug.Debug)
 pub(all) struct BackgroundPaint {
   layers : Array[BackgroundLayer]
   size : (Double, Double)?
   blend : String
+  fixed : Bool
 }
 
 ///|
@@ -527,13 +532,14 @@ fn bg_parse_layer(
 ///|
 /// Parse a CSS `background-image` list (`linear-gradient`, `radial-gradient`
 /// and their `repeating-` forms, comma separated) plus optional
-/// `background-size` and `mix-blend-mode` values. Each value may be a
+/// `background-size`, `mix-blend-mode` and `background-attachment` values. Each value may be a
 /// `var(--token)` of `design`. Returns `None` for `none`, or when no layer parses.
 pub fn parse_background_paint(
   image : String,
   design : @TailwindTokens.DesignSystemSpec,
   size~ : String = "auto",
   blend~ : String = "normal",
+  attachment~ : String = "scroll",
   dark~ : Bool = false,
   current_color~ : @TailwindTokens.RgbaColor = @TailwindTokens.RgbaColor::black(),
 ) -> BackgroundPaint? {
@@ -569,6 +575,7 @@ pub fn parse_background_paint(
     } else {
       blend_v
     },
+    fixed: resolve_css_var_value(attachment, design) == "fixed",
   })
 }
 

@@ -412,6 +412,9 @@ fn finalize_resolved_style(
           Some(b) => b
           None => resolved.mix_blend_mode.unwrap_or("normal")
         },
+        attachment=resolved.custom_props
+          .get("background-attachment")
+          .unwrap_or("scroll"),
         dark=inherited.dark,
         current_color=text.color,
       )

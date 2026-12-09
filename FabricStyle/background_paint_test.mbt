@@ -5,6 +5,7 @@ test "background paint: Apple HIG canvas parses into four radial layers with pre
   assert_eq(paint.layers.length(), 4)
   assert_eq(paint.tile_size(), None)
   assert_eq(paint.blend, "normal")
+  assert_false(paint.fixed)
   let top = paint.layers[0]
   assert_true(top.kind is Radial(false, 0.14, 0.16, Fraction(0.42, 0.36)))
   assert_eq(top.stops.length(), 2)
@@ -103,4 +104,11 @@ test "background paint: arbitrary properties reach ViewVisuals through the engin
   assert_eq(plain.visuals.view.background_paint, None)
   assert_eq(plain.visuals.view.opacity, 0.0)
   assert_eq(engine.resolve(class_str="p-2").visuals.view.background_paint, None)
+  // background-attachment: fixed marks a viewport-anchored canvas.
+  let glass = @FabricStyle.StyleEngine::new(
+    design=@TailwindTokens.cupertino_glass_design_system(),
+  ).resolve(
+    class_str="[background-image:var(--canvas-image)] [background-attachment:fixed]",
+  )
+  assert_true(glass.visuals.view.background_paint.unwrap().fixed)
 }
