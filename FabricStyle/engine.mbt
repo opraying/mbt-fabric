@@ -4,17 +4,50 @@
 
 ///|
 priv struct ParsedClassEntry {
+  /// Owned class string this entry was parsed from (the `parsed_cache` key).
+  key : String
+  /// `key.hash()`, computed once so `CacheKey` never rehashes the class string.
+  key_hash : Int32
   compiled : @Tailwind.CompiledClassList
   appearance_hint : Int32 // 0 = none, 1 = appearance-none (Styled), 2 = appearance-auto (System)
   has_window_inactive : Bool
   has_transition_layout : Bool
   tab_index : Int32?
+  /// Small round-robin memo of finished `resolve` outputs (see `FinalMemo`).
+  final_memo : Array[FinalMemo]
+  mut final_memo_next : Int32
 }
 
 ///|
-#derive(Eq, Hash)
+/// One memoized `finalize_resolved_style` output for the patch-free cached
+/// `resolve` path. `src` is the resolved-cache `ResolvedStyle` object it was
+/// computed from (compared by identity, so a cache clear or refill misses), and
+/// the remaining fields are every other input `finalize_resolved_style` reads on
+/// that path.
+priv struct FinalMemo {
+  src : @Tailwind.ResolvedStyle
+  inherited : InheritedContext
+  states : UInt32
+  default_chrome : ChromeMode
+  default_row : Bool
+  corner_curve : @TailwindTokens.CornerCurve
+  out : ResolvedNodeStyle
+}
+
+///|
+let final_memo_slots : Int32 = 4
+
+///|
+let parse_slot_count : Int32 = 256
+
+///|
+#derive(Eq)
 priv struct CacheKey {
   class_str : String
+  /// Precomputed `class_str.hash()` (from `ParsedClassEntry::key_hash`).
+  class_hash : Int32
+  /// Precomputed `design_key.hash()`.
+  design_hash : Int32
   design_key : String
   dark : Bool
   window_active : Bool
@@ -26,6 +59,45 @@ priv struct CacheKey {
   viewport_w : Int32
   viewport_h : Int32
   container_w : Int32
+}
+
+///|
+/// Hash from the precomputed class/design hashes plus the scalar fields: no
+/// per-lookup walk over the class or design-key strings. Equality still
+/// compares the strings, so collisions stay correct.
+impl Hash for CacheKey with fn hash_combine(self, hasher) {
+  hasher.combine_int(Hash::hash(self))
+}
+
+///|
+impl Hash for CacheKey with fn hash(self) {
+  let mut h = self.class_hash.reinterpret_as_uint()
+  h = cache_key_mix(h, self.design_hash.reinterpret_as_uint())
+  let flags = (if self.dark { 1U } else { 0U }) |
+    (if self.window_active { 2U } else { 0U }) |
+    (if self.rtl { 4U } else { 0U }) |
+    (if self.reduce_motion { 8U } else { 0U })
+  h = cache_key_mix(h, flags)
+  h = cache_key_mix(h, self.states)
+  h = cache_key_mix(h, self.position)
+  h = cache_key_mix(h, self.current_color)
+  h = cache_key_mix(h, self.viewport_w.reinterpret_as_uint())
+  h = cache_key_mix(h, self.viewport_h.reinterpret_as_uint())
+  h = cache_key_mix(h, self.container_w.reinterpret_as_uint())
+  h = h ^ (h >> 16)
+  h = h * 0x85EBCA6BU
+  h = h ^ (h >> 13)
+  h = h * 0xC2B2AE35U
+  (h ^ (h >> 16)).reinterpret_as_int()
+}
+
+///|
+fn cache_key_mix(h : UInt32, v : UInt32) -> UInt32 {
+  let k = v * 0xCC9E2D51U
+  let k = (k << 15) | (k >> 17)
+  let h = h ^ (k * 0x1B873593U)
+  let h = (h << 13) | (h >> 19)
+  h * 5U + 0xE6546B64U
 }
 
 ///|
@@ -55,6 +127,14 @@ pub struct StyleEngine {
     (@Tailwind.ResolvedStyle, @Tailwind.ClassProps, InteractivityResolved),
   ]
   priv static_style_cache : Map[String, ResolvedNodeStyle]
+  /// Direct-mapped front cache over `parsed_cache` indexed by an O(1) sample of
+  /// the class string, so repeated `resolve` calls skip the full-string hash and
+  /// `to_owned` copy. Entries are verified by content before use and the table
+  /// is cleared together with `parsed_cache`.
+  priv parse_slots : FixedArray[ParsedClassEntry?]
+  /// Memoized `design.cache_key()` string (by identity) and its hash.
+  priv mut design_key_str : String
+  priv mut design_key_hash : Int32
   priv mut cache_hits : Int64
   priv mut cache_misses : Int64
 }
@@ -71,6 +151,9 @@ pub fn StyleEngine::new(
     parsed_cache: Map([]),
     resolved_cache: Map([]),
     static_style_cache: Map([]),
+    parse_slots: FixedArray::make(parse_slot_count, None),
+    design_key_str: "",
+    design_key_hash: 0,
     cache_hits: 0L,
     cache_misses: 0L,
   }
@@ -96,6 +179,7 @@ pub fn StyleEngine::set_design(
   self.design = design
   self.compiler.set_design(design)
   self.parsed_cache.clear()
+  self.parse_slots.fill(None)
   self.resolved_cache.clear()
   self.static_style_cache.clear()
 }
@@ -117,7 +201,60 @@ fn StyleEngine::parse_entry(
   self : StyleEngine,
   class_str : StringView,
 ) -> ParsedClassEntry {
-  self.parse_entry_owned(class_str.to_owned())
+  let slot = parse_slot_index(class_str)
+  match self.parse_slots[slot] {
+    Some(e) if view_equals_key(class_str, e.key) => return e
+    _ => ()
+  }
+  let e = self.parse_entry_owned(class_str.to_owned())
+  self.parse_slots[slot] = Some(e)
+  e
+}
+
+///|
+/// O(1) slot index for the `parse_slots` front cache: length plus three sampled
+/// UTF-16 units (first, middle, last).
+fn parse_slot_index(s : StringView) -> Int32 {
+  let n = s.length()
+  if n == 0 {
+    return 0
+  }
+  let a = s.unsafe_get(0).to_int()
+  let b = s.unsafe_get(n / 2).to_int()
+  let c = s.unsafe_get(n - 1).to_int()
+  let h = n * 31 + a * 7 + b * 131 + c * 1031
+  h & (parse_slot_count - 1)
+}
+
+///|
+/// Content equality of `view` and `key` (identity short-cut when `view`
+/// spans the whole of `key`).
+fn view_equals_key(view : StringView, key : String) -> Bool {
+  let n = view.length()
+  if n != key.length() {
+    return false
+  }
+  if view.start_offset() == 0 && physical_equal(view.data(), key) {
+    return true
+  }
+  for i in 0..<n {
+    if view.unsafe_get(i) != key.unsafe_get(i) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// `design.cache_key()` (memoized by the design) with its hash, recomputed only
+/// when the design hands back a different key string.
+fn StyleEngine::design_key(self : StyleEngine) -> String {
+  let k = self.design.cache_key()
+  if !physical_equal(k, self.design_key_str) {
+    self.design_key_str = k
+    self.design_key_hash = k.hash()
+  }
+  k
 }
 
 ///|
@@ -170,14 +307,19 @@ fn StyleEngine::parse_entry_owned(
   let has_window_inactive = (compiled.deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) !=
     0U
   let entry : ParsedClassEntry = {
+    key,
+    key_hash: key.hash(),
     compiled,
     appearance_hint,
     has_window_inactive,
     has_transition_layout,
     tab_index,
+    final_memo: [],
+    final_memo_next: 0,
   }
   if self.parsed_cache.length() >= 4096 {
     self.parsed_cache.clear()
+    self.parse_slots.fill(None)
   }
   self.parsed_cache[key] = entry
   entry

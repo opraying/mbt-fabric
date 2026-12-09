@@ -74,18 +74,55 @@ fn system_bezel_code(b : @FabricStyle.SystemButtonBezel) -> Int32 {
 /// `ToolkitDriver::patch_node_props`, returning `(view_patch, any_changed)`.
 /// Clearing any visual property (e.g. background, border, shadow, ring, gradient, blur,
 /// cursor) emits explicit zero/reset values whenever `prev` had it set.
+///
+/// Fields are collected in locals and the patch record is built once (no
+/// `{ ..out, field }` copy of the 55-field record per emitted property).
 pub fn visual_patch_to_view_props(
   prev : @FabricStyle.NodeVisuals?,
   next : @FabricStyle.NodeVisuals,
   patch : @FabricStyle.VisualPatch,
 ) -> (ViewPropsPatch, Bool) {
   let zero_rgba : ColorRGBA = { r: 0.0, g: 0.0, b: 0.0, a: 0.0, }
-  let mut out = ViewPropsPatch::empty()
+  let mut text_color : ColorRGBA? = None
+  let mut font_size : Double? = None
+  let mut font_weight : Int32? = None
+  let mut line_height : Double? = None
+  let mut text_align : Int32? = None
+  let mut max_lines : Int32? = None
+  let mut background : ColorRGBA? = None
+  let mut border_width : Double? = None
+  let mut border_color : ColorRGBA? = None
+  let mut corner_radius : Double? = None
+  let mut hidden : Bool? = None
+  let mut clips : Bool? = None
+  let mut pointer_events : PointerEventsMode? = None
+  let mut user_select : UserSelectMode? = None
+  let mut scroll : ScrollStyleSpec? = None
+  let mut touch_action : TouchActionSpec? = None
+  let mut focusable : Int32? = None
+  let mut border_widths : (Double, Double, Double, Double)? = None
+  let mut border_colors : (ColorRGBA, ColorRGBA, ColorRGBA, ColorRGBA)? = None
+  let mut border_style : Int32? = None
+  let mut corner_radii : (Double, Double, Double, Double)? = None
+  let mut corner_continuous : Bool? = None
+  let mut shadow : (Double, Double, Double, Double, ColorRGBA, Bool)? = None
+  let mut ring : (Double, Double, ColorRGBA, ColorRGBA, Bool)? = None
+  let mut gradient : (Int32, Int32, ColorRGBA, ColorRGBA?, Double, ColorRGBA)? = None
+  let mut backdrop_blur : Double? = None
+  let mut cursor : Int32? = None
+  let mut font_family : String? = None
+  let mut italic : Bool? = None
+  let mut letter_spacing : Double? = None
+  let mut text_decoration : Int32? = None
+  let mut placeholder_color : ColorRGBA? = None
+  let mut native_bezel : Int32? = None
+  let mut native_control_size : Int32? = None
+  let mut native_tint : ColorRGBA? = None
   let mut changed = false
   match patch.background {
     Set(bg) =>
       if bg.a() > 0 || prev is Some(_) {
-        out = { ..out, background: Some(rgba_to_color_rgba(bg)), }
+        background = Some(rgba_to_color_rgba(bg))
         changed = true
       }
     Keep => ()
@@ -96,36 +133,30 @@ pub fn visual_patch_to_view_props(
         .max(bs.right_width)
         .max(bs.bottom_width)
         .max(bs.left_width)
-      out = {
-        ..out,
-        border_width: Some(max_w),
-        border_color: Some(rgba_u32_to_color_rgba(bs.top_color)),
-        border_widths: Some(
-          (bs.top_width, bs.right_width, bs.bottom_width, bs.left_width),
+      border_width = Some(max_w)
+      border_color = Some(rgba_u32_to_color_rgba(bs.top_color))
+      border_widths = Some(
+        (bs.top_width, bs.right_width, bs.bottom_width, bs.left_width),
+      )
+      border_colors = Some(
+        (
+          rgba_u32_to_color_rgba(bs.top_color),
+          rgba_u32_to_color_rgba(bs.right_color),
+          rgba_u32_to_color_rgba(bs.bottom_color),
+          rgba_u32_to_color_rgba(bs.left_color),
         ),
-        border_colors: Some(
-          (
-            rgba_u32_to_color_rgba(bs.top_color),
-            rgba_u32_to_color_rgba(bs.right_color),
-            rgba_u32_to_color_rgba(bs.bottom_color),
-            rgba_u32_to_color_rgba(bs.left_color),
-          ),
-        ),
-        border_style: Some(border_line_code(bs.style)),
-      }
+      )
+      border_style = Some(border_line_code(bs.style))
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.view.border_sides is Some(_) => {
-          out = {
-            ..out,
-            border_width: Some(0.0),
-            border_color: Some(zero_rgba),
-            border_widths: Some((0.0, 0.0, 0.0, 0.0)),
-            border_colors: Some((zero_rgba, zero_rgba, zero_rgba, zero_rgba)),
-            border_style: Some(0),
-          }
+          border_width = Some(0.0)
+          border_color = Some(zero_rgba)
+          border_widths = Some((0.0, 0.0, 0.0, 0.0))
+          border_colors = Some((zero_rgba, zero_rgba, zero_rgba, zero_rgba))
+          border_style = Some(0)
           changed = true
         }
         _ => ()
@@ -135,25 +166,19 @@ pub fn visual_patch_to_view_props(
   match patch.corner_radii {
     Set(Some(cr)) => {
       let max_r = cr.tl.max(cr.tr).max(cr.br).max(cr.bl)
-      out = {
-        ..out,
-        corner_radius: Some(max_r),
-        corner_radii: Some((cr.tl, cr.tr, cr.br, cr.bl)),
-        corner_continuous: Some(
-          cr.curve == @TailwindTokens.CornerCurve::Continuous,
-        ),
-      }
+      corner_radius = Some(max_r)
+      corner_radii = Some((cr.tl, cr.tr, cr.br, cr.bl))
+      corner_continuous = Some(
+        cr.curve == @TailwindTokens.CornerCurve::Continuous,
+      )
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.view.corner_radii is Some(_) => {
-          out = {
-            ..out,
-            corner_radius: Some(0.0),
-            corner_radii: Some((0.0, 0.0, 0.0, 0.0)),
-            corner_continuous: Some(false),
-          }
+          corner_radius = Some(0.0)
+          corner_radii = Some((0.0, 0.0, 0.0, 0.0))
+          corner_continuous = Some(false)
           changed = true
         }
         _ => ()
@@ -173,52 +198,43 @@ pub fn visual_patch_to_view_props(
         sh.dy == 0.0 &&
         sh.blur == 0.0 &&
         sh.spread > 0.0 {
-        out = {
-          ..out,
-          ring: Some(
-            (
-              sh.spread,
-              0.0,
-              rgba_u32_to_color_rgba(sh.color),
-              { r: 1.0, g: 1.0, b: 1.0, a: 1.0, },
-              sh.inset,
-            ),
+        ring = Some(
+          (
+            sh.spread,
+            0.0,
+            rgba_u32_to_color_rgba(sh.color),
+            { r: 1.0, g: 1.0, b: 1.0, a: 1.0, },
+            sh.inset,
           ),
-        }
+        )
         emitted_ring = true
         changed = true
       } else if !emitted_shadow {
-        out = {
-          ..out,
-          shadow: Some(
-            (
-              sh.dx,
-              sh.dy,
-              sh.blur,
-              sh.spread,
-              rgba_u32_to_color_rgba(sh.color),
-              sh.inset,
-            ),
+        shadow = Some(
+          (
+            sh.dx,
+            sh.dy,
+            sh.blur,
+            sh.spread,
+            rgba_u32_to_color_rgba(sh.color),
+            sh.inset,
           ),
-        }
+        )
         emitted_shadow = true
         changed = true
       }
     }
     match next.view.outline {
       Some(ol) if ol.is_visible() => {
-        out = {
-          ..out,
-          ring: Some(
-            (
-              ol.width,
-              ol.offset,
-              rgba_u32_to_color_rgba(ol.color),
-              { r: 1.0, g: 1.0, b: 1.0, a: 1.0, },
-              false,
-            ),
+        ring = Some(
+          (
+            ol.width,
+            ol.offset,
+            rgba_u32_to_color_rgba(ol.color),
+            { r: 1.0, g: 1.0, b: 1.0, a: 1.0, },
+            false,
           ),
-        }
+        )
         emitted_ring = true
         changed = true
       }
@@ -227,7 +243,7 @@ pub fn visual_patch_to_view_props(
     if !emitted_shadow {
       match prev {
         Some(p) if !p.view.shadows.is_empty() => {
-          out = { ..out, shadow: Some((0.0, 0.0, 0.0, 0.0, zero_rgba, false)), }
+          shadow = Some((0.0, 0.0, 0.0, 0.0, zero_rgba, false))
           changed = true
         }
         _ => ()
@@ -236,7 +252,7 @@ pub fn visual_patch_to_view_props(
     if !emitted_ring {
       match prev {
         Some(p) if p.view.outline is Some(_) || !p.view.shadows.is_empty() => {
-          out = { ..out, ring: Some((0.0, 0.0, zero_rgba, zero_rgba, false)), }
+          ring = Some((0.0, 0.0, zero_rgba, zero_rgba, false))
           changed = true
         }
         _ => ()
@@ -258,19 +274,13 @@ pub fn visual_patch_to_view_props(
       } else {
         (None, 0.5)
       }
-      out = {
-        ..out,
-        gradient: Some((gtype, gdir, from_c, via_opt, via_pos, to_c)),
-      }
+      gradient = Some((gtype, gdir, from_c, via_opt, via_pos, to_c))
       changed = true
     }
     Set(_) =>
       match prev {
         Some(p) if p.view.gradient is Some(_) => {
-          out = {
-            ..out,
-            gradient: Some((0, 0, zero_rgba, None, 0.5, zero_rgba)),
-          }
+          gradient = Some((0, 0, zero_rgba, None, 0.5, zero_rgba))
           changed = true
         }
         _ => ()
@@ -281,7 +291,7 @@ pub fn visual_patch_to_view_props(
     Set(Some(f)) =>
       match f.blur_px {
         Some(blur) if blur > 0.0 => {
-          out = { ..out, backdrop_blur: Some(blur), }
+          backdrop_blur = Some(blur)
           changed = true
         }
         _ =>
@@ -289,7 +299,7 @@ pub fn visual_patch_to_view_props(
             Some(p) =>
               match p.view.backdrop_filter {
                 Some(pf) if pf.blur_px is Some(_) => {
-                  out = { ..out, backdrop_blur: Some(0.0), }
+                  backdrop_blur = Some(0.0)
                   changed = true
                 }
                 _ => ()
@@ -302,7 +312,7 @@ pub fn visual_patch_to_view_props(
         Some(p) =>
           match p.view.backdrop_filter {
             Some(pf) if pf.blur_px is Some(_) => {
-              out = { ..out, backdrop_blur: Some(0.0), }
+              backdrop_blur = Some(0.0)
               changed = true
             }
             _ => ()
@@ -314,7 +324,7 @@ pub fn visual_patch_to_view_props(
   match patch.clips {
     Set(c) =>
       if c || prev is Some(_) {
-        out = { ..out, clips: Some(c), }
+        clips = Some(c)
         changed = true
       }
     Keep => ()
@@ -322,20 +332,20 @@ pub fn visual_patch_to_view_props(
   match patch.hidden {
     Set(h) =>
       if h || prev is Some(_) {
-        out = { ..out, hidden: Some(h), }
+        hidden = Some(h)
         changed = true
       }
     Keep => ()
   }
   match patch.cursor {
     Set(Some(cur)) => {
-      out = { ..out, cursor: Some(cur.to_code()), }
+      cursor = Some(cur.to_code())
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.view.cursor is Some(_) => {
-          out = { ..out, cursor: Some(0), }
+          cursor = Some(0)
           changed = true
         }
         _ => ()
@@ -344,13 +354,13 @@ pub fn visual_patch_to_view_props(
   }
   match patch.pointer_events {
     Set(Some(mode)) => {
-      out = { ..out, pointer_events: Some(mode), }
+      pointer_events = Some(mode)
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.view.pointer_events is Some(_) => {
-          out = { ..out, pointer_events: Some(Auto), }
+          pointer_events = Some(Auto)
           changed = true
         }
         _ => ()
@@ -361,13 +371,13 @@ pub fn visual_patch_to_view_props(
     Set(Default) =>
       match prev {
         Some(p) if p.view.user_select != Default => {
-          out = { ..out, user_select: Some(Default), }
+          user_select = Some(Default)
           changed = true
         }
         _ => ()
       }
     Set(mode) => {
-      out = { ..out, user_select: Some(mode), }
+      user_select = Some(mode)
       changed = true
     }
     Keep => ()
@@ -375,12 +385,12 @@ pub fn visual_patch_to_view_props(
   match patch.scroll {
     Set(spec) =>
       if spec.is_specified() {
-        out = { ..out, scroll: Some(spec), }
+        scroll = Some(spec)
         changed = true
       } else {
         match prev {
           Some(p) if p.view.scroll.is_specified() => {
-            out = { ..out, scroll: Some(spec), }
+            scroll = Some(spec)
             changed = true
           }
           _ => ()
@@ -391,12 +401,12 @@ pub fn visual_patch_to_view_props(
   match patch.touch_action {
     Set(spec) =>
       if spec.is_specified() {
-        out = { ..out, touch_action: Some(spec), }
+        touch_action = Some(spec)
         changed = true
       } else {
         match prev {
           Some(p) if p.view.touch_action.is_specified() => {
-            out = { ..out, touch_action: Some(spec), }
+            touch_action = Some(spec)
             changed = true
           }
           _ => ()
@@ -406,13 +416,13 @@ pub fn visual_patch_to_view_props(
   }
   match patch.tab_index {
     Set(Some(ti)) => {
-      out = { ..out, focusable: Some(pack_focusable_patch(true, ti)), }
+      focusable = Some(pack_focusable_patch(true, ti))
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.view.tab_index is Some(_) => {
-          out = { ..out, focusable: Some(0), }
+          focusable = Some(0)
           changed = true
         }
         _ => ()
@@ -422,7 +432,7 @@ pub fn visual_patch_to_view_props(
   match patch.text_color {
     Set(tc) =>
       if next.text.color_explicit || prev is Some(_) {
-        out = { ..out, text_color: Some(rgba_to_color_rgba(tc)), }
+        text_color = Some(rgba_to_color_rgba(tc))
         changed = true
       }
     Keep => ()
@@ -430,7 +440,7 @@ pub fn visual_patch_to_view_props(
   match patch.font_size {
     Set(fs) =>
       if prev is Some(_) || fs != 14.0 {
-        out = { ..out, font_size: Some(fs), }
+        font_size = Some(fs)
         changed = true
       }
     Keep => ()
@@ -438,20 +448,20 @@ pub fn visual_patch_to_view_props(
   match patch.font_weight {
     Set(fw) =>
       if prev is Some(_) || fw != 400 {
-        out = { ..out, font_weight: Some(fw), }
+        font_weight = Some(fw)
         changed = true
       }
     Keep => ()
   }
   match patch.font_family {
     Set(Some(ff)) => {
-      out = { ..out, font_family: Some(ff), }
+      font_family = Some(ff)
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.text.font_family is Some(_) => {
-          out = { ..out, font_family: Some(""), }
+          font_family = Some("")
           changed = true
         }
         _ => ()
@@ -461,7 +471,7 @@ pub fn visual_patch_to_view_props(
   match patch.italic {
     Set(it) =>
       if it || prev is Some(_) {
-        out = { ..out, italic: Some(it), }
+        italic = Some(it)
         changed = true
       }
     Keep => ()
@@ -469,7 +479,7 @@ pub fn visual_patch_to_view_props(
   match patch.line_height {
     Set(lh) =>
       if lh > 0.0 || prev is Some(_) {
-        out = { ..out, line_height: Some(lh), }
+        line_height = Some(lh)
         changed = true
       }
     Keep => ()
@@ -477,7 +487,7 @@ pub fn visual_patch_to_view_props(
   match patch.letter_spacing {
     Set(ls) =>
       if ls != 0.0 || prev is Some(_) {
-        out = { ..out, letter_spacing: Some(ls), }
+        letter_spacing = Some(ls)
         changed = true
       }
     Keep => ()
@@ -485,7 +495,7 @@ pub fn visual_patch_to_view_props(
   match patch.text_align {
     Set(ta) =>
       if ta != 0 || prev is Some(_) {
-        out = { ..out, text_align: Some(ta), }
+        text_align = Some(ta)
         changed = true
       }
     Keep => ()
@@ -493,7 +503,7 @@ pub fn visual_patch_to_view_props(
   match patch.max_lines {
     Set(ml) =>
       if ml != 0 || prev is Some(_) {
-        out = { ..out, max_lines: Some(ml), }
+        max_lines = Some(ml)
         changed = true
       }
     Keep => ()
@@ -501,20 +511,20 @@ pub fn visual_patch_to_view_props(
   match patch.text_decoration {
     Set(td) =>
       if td != 0 || prev is Some(_) {
-        out = { ..out, text_decoration: Some(td), }
+        text_decoration = Some(td)
         changed = true
       }
     Keep => ()
   }
   match patch.placeholder_color {
     Set(Some(pc)) => {
-      out = { ..out, placeholder_color: Some(rgba_to_color_rgba(pc)), }
+      placeholder_color = Some(rgba_to_color_rgba(pc))
       changed = true
     }
     Set(None) =>
       match prev {
         Some(p) if p.text.placeholder_color is Some(_) => {
-          out = { ..out, placeholder_color: Some(zero_rgba), }
+          placeholder_color = Some(zero_rgba)
           changed = true
         }
         _ => ()
@@ -527,19 +537,73 @@ pub fn visual_patch_to_view_props(
         Button(b) => Some(system_bezel_code(b))
         _ => None
       }
-      out = {
-        ..out,
-        background: Some(zero_rgba),
-        border_width: Some(0.0),
-        border_widths: Some((0.0, 0.0, 0.0, 0.0)),
-        shadow: Some((0.0, 0.0, 0.0, 0.0, zero_rgba, false)),
-        native_bezel: bezel_code,
-        native_control_size: Some(control_size_code(sys.control_size)),
-        native_tint: sys.tint_color.map(rgba_to_color_rgba),
-      }
+      background = Some(zero_rgba)
+      border_width = Some(0.0)
+      border_widths = Some((0.0, 0.0, 0.0, 0.0))
+      shadow = Some((0.0, 0.0, 0.0, 0.0, zero_rgba, false))
+      native_bezel = bezel_code
+      native_control_size = Some(control_size_code(sys.control_size))
+      native_tint = sys.tint_color.map(rgba_to_color_rgba)
       changed = true
     }
     _ => ()
+  }
+  let out : ViewPropsPatch = {
+    text: None,
+    text_spans: None,
+    text_color,
+    font_size,
+    font_weight,
+    line_height,
+    text_align,
+    max_lines,
+    background,
+    border_width,
+    border_color,
+    corner_radius,
+    hidden,
+    clips,
+    pointer_events,
+    user_select,
+    scroll,
+    touch_action,
+    focusable,
+    focused_visual: None,
+    image_uri: None,
+    svg_uri: None,
+    input_placeholder: None,
+    input_value: None,
+    input_editable: None,
+    input_secure: None,
+    input_multiline: None,
+    input_selection: None,
+    canvas_rgba: None,
+    canvas_draw_batch: None,
+    border_widths,
+    border_colors,
+    border_style,
+    corner_radii,
+    corner_continuous,
+    shadow,
+    ring,
+    gradient,
+    backdrop_blur,
+    cursor,
+    font_family,
+    italic,
+    letter_spacing,
+    text_decoration,
+    placeholder_color,
+    appearance_dark: None,
+    native_kind: None,
+    native_value: None,
+    native_min: None,
+    native_max: None,
+    native_options: None,
+    native_date_mode: None,
+    native_bezel,
+    native_control_size,
+    native_tint,
   }
   (out, changed)
 }

@@ -122,6 +122,10 @@ pub fn ElementDeliveryRouter::register_node(
   kind : ViewKind,
 ) -> Unit {
   let is_input = kind == Input
+  // `mount_order` and `focus_nodes` always hold the same ids (both written
+  // here, both dropped by `remove_node` / `reset_for_reload`), so the map
+  // answers membership in O(1) instead of a linear `mount_order` scan.
+  let known = self.focus_nodes.contains(id)
   self.focus_nodes.set(id, {
     id,
     parent,
@@ -131,7 +135,7 @@ pub fn ElementDeliveryRouter::register_node(
     hidden: false,
     is_text_input: is_input,
   })
-  if !self.mount_order.contains(id) {
+  if !known {
     self.mount_order.push(id)
   }
 }

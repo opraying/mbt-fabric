@@ -85,3 +85,32 @@ test "bench: diff_visuals identical x64" (b : @bench.T) {
     }
   })
 }
+
+///|
+test "bench: resolve tree classes, inherited context + position x64" (
+  b : @bench.T,
+) {
+  let engine = @FabricStyle.StyleEngine::new()
+  let inh = {
+    ..@FabricStyle.InheritedContext::default(),
+    viewport_w: 1280.0,
+    viewport_h: 800.0,
+    container_w: 1280.0,
+  }
+  let classes = [
+    "flex flex-row items-center justify-between gap-3 px-4 py-2 bg-white hover:bg-gray-100 border-b border-gray-200 transition-colors duration-150",
+    "text-sm font-medium text-gray-900 truncate", "text-xs text-gray-500 leading-tight",
+    "px-3 py-1.5 rounded-md bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white text-sm font-semibold cursor-pointer transition-all duration-200 ease-out",
+  ]
+  b.bench(() => {
+    for i = 0; i < 64; i = i + 1 {
+      b.keep(
+        engine.resolve(
+          class_str=classes[i % 4],
+          inherited=inh,
+          position=if i % 2 == 0 { 8U } else { 16U },
+        ),
+      )
+    }
+  })
+}

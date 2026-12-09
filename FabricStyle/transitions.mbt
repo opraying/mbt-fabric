@@ -296,7 +296,7 @@ pub fn TransitionTracker::step(
   }
   let updates : Array[(Int32, NodeVisuals)] = []
   let finished : Array[Int32] = []
-  self.active.each(fn(id, tr) {
+  for id, tr in self.active {
     tr.elapsed_ms = tr.elapsed_ms + dt_ms
     let (progress, done) = eval_transition_progress(
       tr.elapsed_ms,
@@ -313,7 +313,7 @@ pub fn TransitionTracker::step(
     }
     tr.current_visuals = next_vis
     updates.push((id, next_vis))
-  })
+  }
   for id in finished {
     self.active.remove(id)
   }

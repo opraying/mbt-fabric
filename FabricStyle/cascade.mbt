@@ -68,9 +68,10 @@ pub fn StyleEngine::resolve(
   } else {
     None
   }
-  // Own `class_str` once; reused for the parse, static and resolved cache keys.
-  let class_key = class_str.to_owned()
-  let user_entry = self.parse_entry_owned(class_key)
+  // The entry owns the class string; reused for the static and resolved cache
+  // keys (no per-call `to_owned` copy or rehash on a front-cache hit).
+  let user_entry = self.parse_entry(class_str)
+  let class_key = user_entry.key
   let can_use_cache = base_entry is None &&
     group_states is None &&
     peer_states is None &&
@@ -104,9 +105,12 @@ pub fn StyleEngine::resolve(
     }
   }
   let (resolved, class_props, interactivity) = if can_use_cache {
+    let design_key = self.design_key()
     let ck : CacheKey = {
       class_str: class_key,
-      design_key: self.design.cache_key(),
+      class_hash: user_entry.key_hash,
+      design_hash: self.design_key_hash,
+      design_key,
       dark: (deps & (@Tailwind.TW_DEP_DARK | @Tailwind.TW_DEP_THEME)) != 0U &&
       inherited.dark,
       window_active: !user_entry.has_window_inactive || effective_window_active,
@@ -191,28 +195,63 @@ pub fn StyleEngine::resolve(
     )
     (rs, cp, inter)
   }
+  let corner_curve = self.design.tokens.corner_curve
+  // Patch-free cached path: every input of `finalize_resolved_style` is either
+  // the resolved-cache tuple (compared by identity) or a small value compared
+  // below, so an equal call reuses the finished `ResolvedNodeStyle`.
+  let memo_ok = can_use_cache &&
+    base_patch is None &&
+    inline_patch is None &&
+    state_patches.is_empty() &&
+    chrome_override is None &&
+    parent_space_x is None &&
+    parent_space_y is None &&
+    inherited.custom_props.is_empty()
+  if memo_ok {
+    for m in user_entry.final_memo {
+      if physical_equal(m.src, resolved) &&
+        m.states == states &&
+        m.default_row == default_row &&
+        m.default_chrome == default_chrome &&
+        m.corner_curve == corner_curve &&
+        inherited_equal(m.inherited, inherited) {
+        let out = m.out
+        if is_static_shareable {
+          if self.static_style_cache.length() >= 4096 {
+            self.static_style_cache.clear()
+          }
+          self.static_style_cache[class_key] = out
+        }
+        return out
+      }
+    }
+  }
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
   let out = finalize_resolved_style(
-    self.design.tokens.corner_curve,
-    resolved,
-    class_props,
-    interactivity,
-    user_entry,
-    base_entry,
-    effective_base_patch,
-    base_patch,
-    inline_patch,
-    state_patches,
-    inherited,
-    effective_states,
-    disabled,
-    default_chrome,
-    chrome_override,
-    default_row,
-    parent_space_x,
-    parent_space_y,
+    corner_curve, resolved, class_props, interactivity, user_entry, base_entry, effective_base_patch,
+    base_patch, inline_patch, state_patches, inherited, effective_states, disabled,
+    default_chrome, chrome_override, default_row, parent_space_x, parent_space_y,
     deps,
   )
+  if memo_ok {
+    let m : FinalMemo = {
+      src: resolved,
+      inherited,
+      states,
+      default_chrome,
+      default_row,
+      corner_curve,
+      out,
+    }
+    let memo = user_entry.final_memo
+    if memo.length() < final_memo_slots {
+      memo.push(m)
+    } else {
+      memo[user_entry.final_memo_next] = m
+      user_entry.final_memo_next = (user_entry.final_memo_next + 1) %
+        final_memo_slots
+    }
+  }
   if is_static_shareable {
     if self.static_style_cache.length() >= 4096 {
       self.static_style_cache.clear()
@@ -220,6 +259,35 @@ pub fn StyleEngine::resolve(
     self.static_style_cache[class_key] = out
   }
   out
+}
+
+///|
+/// Field-wise `InheritedContext` equality (identity short-cut first). Only used
+/// by the finalize memo, which requires both `custom_props` maps to be empty.
+fn inherited_equal(a : InheritedContext, b : InheritedContext) -> Bool {
+  if physical_equal(a, b) {
+    return true
+  }
+  a.text_color == b.text_color &&
+  a.font_size == b.font_size &&
+  a.font_weight == b.font_weight &&
+  a.font_family == b.font_family &&
+  a.italic == b.italic &&
+  a.line_height == b.line_height &&
+  a.line_height_ratio == b.line_height_ratio &&
+  a.letter_spacing == b.letter_spacing &&
+  a.text_align == b.text_align &&
+  a.text_transform == b.text_transform &&
+  a.dark == b.dark &&
+  a.window_active == b.window_active &&
+  a.reduce_motion == b.reduce_motion &&
+  a.rtl == b.rtl &&
+  a.viewport_w == b.viewport_w &&
+  a.viewport_h == b.viewport_h &&
+  a.container_w == b.container_w &&
+  a.safe_area == b.safe_area &&
+  a.custom_props.is_empty() &&
+  b.custom_props.is_empty()
 }
 
 ///|
