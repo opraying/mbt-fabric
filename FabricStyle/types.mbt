@@ -515,6 +515,8 @@ pub(all) struct InheritedContext {
   font_family : String?
   italic : Bool
   line_height : Double
+  /// Unitless inherited `line-height` ratio (`0.0` when the inherited value is a length or `normal`).
+  line_height_ratio : Double
   letter_spacing : Double
   text_align : Int32
   text_transform : Int32
@@ -543,6 +545,7 @@ pub fn InheritedContext::default() -> InheritedContext {
     font_family: None,
     italic: false,
     line_height: 0.0,
+    line_height_ratio: 0.0,
     letter_spacing: 0.0,
     text_align: 0,
     text_transform: 0,

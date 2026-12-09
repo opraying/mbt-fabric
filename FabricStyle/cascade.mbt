@@ -346,9 +346,21 @@ fn finalize_resolved_style(
   if resolved.italic is Some(it) {
     text.italic = it
   }
-  if resolved.resolved_line_height_points(fallback_font_size=text.font_size)
-    is Some(lh) {
-    text.line_height = lh
+  // Unitless line-heights (`leading-tight`, the ratio paired with `text-*`)
+  // inherit as a ratio and rescale with the descendant's own font-size; lengths
+  // (`leading-6`, `leading-[20px]`, em) inherit as the computed value.
+  let mut lh_ratio = inherited.line_height_ratio
+  match
+    resolved.resolved_line_height_points(fallback_font_size=text.font_size) {
+    Some(lh) => {
+      text.line_height = lh
+      lh_ratio = match resolved.line_height {
+        Some(m) if resolved.line_height_points is None &&
+          resolved.line_height_em is None => m
+        _ => 0.0
+      }
+    }
+    None => if lh_ratio > 0.0 { text.line_height = lh_ratio * text.font_size }
   }
   if resolved.resolved_letter_spacing_points(fallback_font_size=text.font_size)
     is Some(ls) {
@@ -508,6 +520,7 @@ fn finalize_resolved_style(
     font_family: final_text.font_family,
     italic: final_text.italic,
     line_height: final_text.line_height,
+    line_height_ratio: lh_ratio,
     letter_spacing: final_text.letter_spacing,
     text_align: final_text.text_align,
     text_transform: final_text.text_transform,

@@ -142,6 +142,7 @@ pub(all) struct InheritedContext {
   font_family : String?
   italic : Bool
   line_height : Double
+  line_height_ratio : Double
   letter_spacing : Double
   text_align : Int32
   text_transform : Int32
