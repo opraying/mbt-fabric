@@ -83,3 +83,31 @@ test "unitless line-height inherits as a ratio, lengths as computed values" {
   )
   assert_eq(child.visuals.text.line_height, 24.0)
 }
+
+///|
+test "DesignSystemSpec var(--...) arbitrary CSS properties resolve and stay cache-safe across set_design" {
+  let cls = "[text-transform:var(--label-case)] [font-weight:var(--label-weight)] [letter-spacing:var(--label-tracking)] [backdrop-filter:var(--surface-backdrop)] [scale:var(--press-scale)]"
+  let inh = @FabricStyle.InheritedContext::default()
+
+  let pixel = @TailwindTokens.vaporwave_pixel_design_system()
+  let engine = @FabricStyle.StyleEngine::new(design=pixel)
+  assert_true(engine.has_dynamic_deps(cls))
+  let r_px = engine.resolve(class_str=cls, inherited=inh, states=0U)
+  assert_eq(r_px.visuals.text.text_transform, 1)
+  assert_eq(r_px.visuals.text.font_weight, 600)
+  assert_true(r_px.visuals.text.letter_spacing > 0.0)
+  assert_true((r_px.visuals.view.transform.sx - 1.0).abs() < 1.0e-6)
+
+  let m3 = @TailwindTokens.material_tonal_design_system()
+  engine.set_design(m3)
+  let r_m3 = engine.resolve(class_str=cls, inherited=inh, states=0U)
+  assert_eq(r_m3.visuals.text.text_transform, 0)
+  assert_eq(r_m3.visuals.text.font_weight, 500)
+  assert_true((r_m3.visuals.view.transform.sx - 0.96).abs() < 1.0e-6)
+  assert_true((r_m3.visuals.view.transform.sy - 0.96).abs() < 1.0e-6)
+
+  let glass = @TailwindTokens.cupertino_glass_design_system()
+  engine.set_design(glass)
+  let r_glass = engine.resolve(class_str=cls, inherited=inh, states=0U)
+  assert_eq(r_glass.visuals.view.backdrop_filter.unwrap().blur_px, Some(28.0))
+}
