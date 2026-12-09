@@ -110,4 +110,17 @@ test "DesignSystemSpec var(--...) arbitrary CSS properties resolve and stay cach
   engine.set_design(glass)
   let r_glass = engine.resolve(class_str=cls, inherited=inh, states=0U)
   assert_eq(r_glass.visuals.view.backdrop_filter.unwrap().blur_px, Some(28.0))
+
+  // Numeric token fallback: `--lift-x` / `--lift-y` resolve across designs.
+  let lift_cls = "[translate:var(--lift-x)_var(--lift-y)]"
+  engine.set_design(pixel)
+  let t_px = engine.resolve(class_str=lift_cls, inherited=inh, states=0U).visuals.view.transform
+  assert_true((t_px.tx - -2.0).abs() < 1.0e-6)
+  assert_true((t_px.ty - -2.0).abs() < 1.0e-6)
+
+  let cart = @TailwindTokens.joyful_tactile_design_system()
+  engine.set_design(cart)
+  let t_cart = engine.resolve(class_str=lift_cls, inherited=inh, states=0U).visuals.view.transform
+  assert_true(t_cart.tx.abs() < 1.0e-6)
+  assert_true((t_cart.ty - -2.0).abs() < 1.0e-6)
 }
