@@ -705,6 +705,7 @@ pub(all) struct VisualPatch {
 }
 pub fn VisualPatch::affects_layout(Self) -> Bool
 pub fn VisualPatch::affects_layout_from(Self, NodeVisuals?) -> Bool
+pub fn VisualPatch::empty() -> Self
 pub fn VisualPatch::is_empty(Self) -> Bool
 pub fn VisualPatch::is_visual_only(Self) -> Bool
 pub fn VisualPatch::is_visual_only_from(Self, NodeVisuals?) -> Bool

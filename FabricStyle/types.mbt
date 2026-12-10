@@ -215,6 +215,17 @@ pub(all) struct ViewVisuals {
 }
 
 ///|
+/// Shared immutable empty arrays reused by default/unstyled visuals to avoid
+/// per-node heap allocations (`NEVER` mutate in place).
+let empty_transform_ops : Array[@TailwindTokens.TransformOp] = []
+
+///|
+let empty_shadows : Array[@TailwindTokens.BoxShadowSpec] = []
+
+///|
+let empty_text_shadows : Array[TextShadow] = []
+
+///|
 /// Default transparent, unstyled `ViewVisuals`.
 pub fn ViewVisuals::default() -> ViewVisuals {
   {
@@ -222,14 +233,14 @@ pub fn ViewVisuals::default() -> ViewVisuals {
     border_sides: None,
     corner_radii: None,
     outline: None,
-    shadows: [],
+    shadows: empty_shadows,
     gradient: None,
     background_paint: None,
     filter: None,
     backdrop_filter: None,
     opacity: 1.0,
     transform: Transform2D::identity(),
-    transform_ops: [],
+    transform_ops: empty_transform_ops,
     transform_origin: None,
     clips: false,
     hidden: false,
@@ -316,7 +327,7 @@ pub fn TextVisuals::default() -> TextVisuals {
     text_decoration: 0,
     placeholder_color: None,
     text_transform: 0,
-    text_shadows: [],
+    text_shadows: empty_text_shadows,
   }
 }
 

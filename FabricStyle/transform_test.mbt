@@ -158,3 +158,74 @@ test "B-P1-07: transform-origin parsing, centered vs top-left pivot, diff_visual
   ])
   assert_eq(r_unset.visuals.view.transform_origin, Some("top left"))
 }
+
+///|
+test "0.5.21 micro-polish: shared empty_transform_ops sentinel and zero-alloc diff_visuals fast paths" {
+  let d1 = @FabricStyle.ViewVisuals::default()
+  let d2 = @FabricStyle.ViewVisuals::default()
+  assert_true(physical_equal(d1.transform_ops, d2.transform_ops))
+  assert_true(physical_equal(d1.shadows, d2.shadows))
+  assert_true(d1.transform_ops.is_empty())
+
+  let engine = @FabricStyle.StyleEngine::new()
+  let r_plain1 = engine.resolve(class_str="p-2 bg-white")
+  let r_plain2 = engine.resolve(class_str="p-4 bg-slate-100")
+  assert_true(
+    physical_equal(r_plain1.visuals.view.transform_ops, d1.transform_ops),
+  )
+  assert_true(
+    physical_equal(r_plain2.visuals.view.transform_ops, d1.transform_ops),
+  )
+  assert_true(physical_equal(r_plain1.visuals.view.shadows, d1.shadows))
+  assert_true(
+    physical_equal(
+      r_plain1.visuals.text.text_shadows,
+      r_plain2.visuals.text.text_shadows,
+    ),
+  )
+
+  // Non-empty transform_ops allocates independently and never mutates the shared sentinel
+  let r_rot = engine.resolve(class_str="rotate-45")
+  assert_false(
+    physical_equal(r_rot.visuals.view.transform_ops, d1.transform_ops),
+  )
+  assert_true(@FabricStyle.ViewVisuals::default().transform_ops.is_empty())
+
+  // Inline Override(identity) reuses the shared empty sentinel without allocating
+  let id_override : @FabricStyle.StylePatch = {
+    ..@FabricStyle.StylePatch::empty(),
+    transform: Override(@FabricStyle.Transform2D::identity()),
+  }
+  let r_cleared = engine.resolve(
+    class_str="rotate-45",
+    inline_patch=id_override,
+  )
+  assert_true(
+    physical_equal(r_cleared.visuals.view.transform_ops, d1.transform_ops),
+  )
+
+  // diff_visuals physical_equal fast path returns shared VisualPatch::empty()
+  let (vp_same, changed_same) = @FabricStyle.diff_visuals(
+    Some(r_plain1.visuals),
+    r_plain1.visuals,
+  )
+  assert_false(changed_same)
+  assert_true(vp_same.is_empty())
+  assert_true(physical_equal(vp_same, @FabricStyle.VisualPatch::empty()))
+
+  // diff_visuals treats distinct fresh empty [] arrays as equal Keep without change
+  let fresh_empty_node : @FabricStyle.NodeVisuals = {
+    ..r_plain1.visuals,
+    view: { ..r_plain1.visuals.view, transform_ops: [], shadows: [], },
+    text: { ..r_plain1.visuals.text, text_shadows: [], },
+  }
+  let (vp_empty, changed_empty) = @FabricStyle.diff_visuals(
+    Some(r_plain1.visuals),
+    fresh_empty_node,
+  )
+  assert_false(changed_empty)
+  assert_eq(vp_empty.transform_ops, Keep)
+  assert_eq(vp_empty.shadows, Keep)
+  assert_eq(vp_empty.text_shadows, Keep)
+  assert_eq(vp_empty.transform_origin, Keep)
+}

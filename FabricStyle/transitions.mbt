@@ -237,7 +237,18 @@ pub fn TransitionTracker::sync_target(
         existing.target_visuals.text.color == target.text.color &&
         existing.target_visuals.view.opacity == target.view.opacity &&
         existing.target_visuals.view.transform == target.view.transform &&
-        existing.target_visuals.view.transform_ops == target.view.transform_ops {
+        (
+          physical_equal(
+            existing.target_visuals.view.transform_ops,
+            target.view.transform_ops,
+          ) ||
+          (
+            existing.target_visuals.view.transform_ops.is_empty() &&
+            target.view.transform_ops.is_empty()
+          ) ||
+          existing.target_visuals.view.transform_ops ==
+          target.view.transform_ops
+        ) {
         return existing.current_visuals
       }
       existing.current_visuals

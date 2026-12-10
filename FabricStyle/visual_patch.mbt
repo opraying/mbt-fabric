@@ -230,14 +230,14 @@ fn ViewVisualsBuf::default() -> ViewVisualsBuf {
     border_sides: None,
     corner_radii: None,
     outline: None,
-    shadows: [],
+    shadows: empty_shadows,
     gradient: None,
     background_paint: None,
     filter: None,
     backdrop_filter: None,
     opacity: 1.0,
     transform: Transform2D::identity(),
-    transform_ops: [],
+    transform_ops: empty_transform_ops,
     transform_origin: None,
     clips: false,
     hidden: false,
@@ -313,7 +313,7 @@ fn TextVisualsBuf::from_inherited(
     text_decoration: 0,
     placeholder_color: None,
     text_transform: inherited.text_transform,
-    text_shadows: [],
+    text_shadows: empty_text_shadows,
   }
 }
 
@@ -404,12 +404,20 @@ fn apply_visual_patch_into(
   match patch.transform {
     Override(tr) => {
       v.transform = tr
-      v.transform_ops = transform_2d_to_ops(tr)
+      v.transform_ops = if tr.is_identity() {
+        empty_transform_ops
+      } else {
+        transform_2d_to_ops(tr)
+      }
     }
     Unset =>
       if fallback_view is Some(fb) {
         v.transform = fb.transform
-        v.transform_ops = fb.transform_ops
+        v.transform_ops = if fb.transform_ops.is_empty() {
+          empty_transform_ops
+        } else {
+          fb.transform_ops
+        }
         v.transform_origin = fb.transform_origin
       }
     Unchanged => ()

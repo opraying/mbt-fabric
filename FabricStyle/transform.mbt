@@ -428,6 +428,9 @@ fn extract_transform_2d(
 
 ///|
 fn transform_2d_to_ops(tr : Transform2D) -> Array[@TailwindTokens.TransformOp] {
+  if tr.is_identity() {
+    return empty_transform_ops
+  }
   let ops : Array[@TailwindTokens.TransformOp] = []
   if tr.tx != 0.0 {
     ops.push(TranslateX(tr.tx))

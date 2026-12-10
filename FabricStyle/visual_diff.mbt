@@ -41,12 +41,90 @@ pub(all) struct VisualPatch {
 }
 
 ///|
+let empty_visual_patch : VisualPatch = {
+  chrome_mode: Keep,
+  background: Keep,
+  border_sides: Keep,
+  corner_radii: Keep,
+  outline: Keep,
+  shadows: Keep,
+  gradient: Keep,
+  background_paint: Keep,
+  filter: Keep,
+  backdrop_filter: Keep,
+  opacity: Keep,
+  transform: Keep,
+  transform_ops: Keep,
+  transform_origin: Keep,
+  clips: Keep,
+  hidden: Keep,
+  cursor: Keep,
+  pointer_events: Keep,
+  user_select: Keep,
+  scroll: Keep,
+  touch_action: Keep,
+  tab_index: Keep,
+  text_color: Keep,
+  font_size: Keep,
+  font_weight: Keep,
+  font_family: Keep,
+  italic: Keep,
+  line_height: Keep,
+  letter_spacing: Keep,
+  text_align: Keep,
+  max_lines: Keep,
+  text_decoration: Keep,
+  placeholder_color: Keep,
+  text_transform: Keep,
+  text_shadows: Keep,
+  system: Keep,
+}
+
+///|
+/// Return a shared no-op `VisualPatch` with every field set to `Keep`.
+pub fn VisualPatch::empty() -> VisualPatch {
+  empty_visual_patch
+}
+
+///|
 fn[T : Eq] diff_value(prev : T, next : T, changed : Ref[Bool]) -> PatchVal[T] {
   if prev == next {
     Keep
   } else {
     changed.val = true
     Set(next)
+  }
+}
+
+///|
+fn[T : Eq] diff_array_fast(
+  prev : Array[T],
+  next : Array[T],
+  changed : Ref[Bool],
+) -> PatchVal[Array[T]] {
+  if physical_equal(prev, next) || (prev.is_empty() && next.is_empty()) {
+    Keep
+  } else if prev == next {
+    Keep
+  } else {
+    changed.val = true
+    Set(next)
+  }
+}
+
+///|
+fn diff_opt_str(
+  prev : String?,
+  next : String?,
+  changed : Ref[Bool],
+) -> PatchVal[String?] {
+  match (prev, next) {
+    (None, None) => Keep
+    (Some(a), Some(b)) if physical_equal(a, b) || a == b => Keep
+    _ => {
+      changed.val = true
+      Set(next)
+    }
   }
 }
 
@@ -102,6 +180,9 @@ pub fn diff_visuals(
       (patch, true)
     }
     Some(p) => {
+      if physical_equal(p, next) {
+        return (empty_visual_patch, false)
+      }
       let changed : Ref[Bool] = { val: false, }
       let patch : VisualPatch = {
         chrome_mode: diff_value(p.chrome_mode, next.chrome_mode, changed),
@@ -117,7 +198,7 @@ pub fn diff_visuals(
           changed,
         ),
         outline: diff_value(p.view.outline, next.view.outline, changed),
-        shadows: diff_value(p.view.shadows, next.view.shadows, changed),
+        shadows: diff_array_fast(p.view.shadows, next.view.shadows, changed),
         gradient: diff_value(p.view.gradient, next.view.gradient, changed),
         background_paint: diff_value(
           p.view.background_paint,
@@ -132,12 +213,12 @@ pub fn diff_visuals(
         ),
         opacity: diff_value(p.view.opacity, next.view.opacity, changed),
         transform: diff_value(p.view.transform, next.view.transform, changed),
-        transform_ops: diff_value(
+        transform_ops: diff_array_fast(
           p.view.transform_ops,
           next.view.transform_ops,
           changed,
         ),
-        transform_origin: diff_value(
+        transform_origin: diff_opt_str(
           p.view.transform_origin,
           next.view.transform_origin,
           changed,
@@ -169,7 +250,7 @@ pub fn diff_visuals(
           next.text.font_weight,
           changed,
         ),
-        font_family: diff_value(
+        font_family: diff_opt_str(
           p.text.font_family,
           next.text.font_family,
           changed,
@@ -202,7 +283,7 @@ pub fn diff_visuals(
           next.text.text_transform,
           changed,
         ),
-        text_shadows: diff_value(
+        text_shadows: diff_array_fast(
           p.text.text_shadows,
           next.text.text_shadows,
           changed,

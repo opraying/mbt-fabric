@@ -336,7 +336,7 @@ fn finalize_resolved_style(
       if !(spec.kind is GlassSurface) {
         view.background = @TailwindTokens.RgbaColor::transparent()
         view.border_sides = None
-        view.shadows = []
+        view.shadows = empty_shadows
         view.gradient = None
         view.background_paint = None
         view.outline = None

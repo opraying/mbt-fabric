@@ -72,11 +72,11 @@ pub fn parse_text_shadows(
   font_size~ : Double = 14.0,
   current_color~ : @TailwindTokens.RgbaColor = @TailwindTokens.RgbaColor::black(),
 ) -> Array[TextShadow] {
-  let out : Array[TextShadow] = []
   let trimmed = raw.trim().to_owned()
   if trimmed.is_empty() || trimmed == "none" {
-    return out
+    return empty_text_shadows
   }
+  let out : Array[TextShadow] = []
   for layer in split_top_level(trimmed, ',') {
     let lens : Array[Double] = []
     let mut color = current_color
@@ -122,5 +122,9 @@ pub fn parse_text_shadows(
       })
     }
   }
-  out
+  if out.is_empty() {
+    empty_text_shadows
+  } else {
+    out
+  }
 }
