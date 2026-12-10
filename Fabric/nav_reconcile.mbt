@@ -404,11 +404,12 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::tick_nav(
       self.node_parents.remove(id)
       if lv.destroy {
         self.node_kinds.remove(id)
+        self.node_frames.remove(id)
       }
       driver.unmount_node(id, lv.destroy)
     } else {
       let e = nav_ease(p)
-      let f = self.frame_of(id)
+      let f = self.node_frames.get(id).unwrap_or(lv.frame)
       let tr = if lv.scale_out {
         let s = 1.0 - 0.15 * e
         Transform2D::scale(s, s)

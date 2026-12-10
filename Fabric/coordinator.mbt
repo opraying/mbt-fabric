@@ -177,7 +177,11 @@ fn[D] FabricCoordinator::detach_node_state(
   self.elements.remove_node(id)
   self.ax.remove_node(id)
   self.scrolls.remove_node(id)
+  self.nav.node_frames.remove(id)
   self.nav.overlays.retain(o => o.id != id)
+  if self.hovered_node == id {
+    self.hovered_node = 0
+  }
 }
 
 ///|
@@ -274,9 +278,11 @@ fn[D] FabricCoordinator::sync_sub_layout_commits(
   if self.nav.layout_commits.length() > 0 {
     for item in self.nav.layout_commits {
       let (id, frame, tr, op) = item
-      self.node_transforms.set(id, tr)
-      self.node_opacities.set(id, op)
-      self.last_layout_emitted.set(id, (frame, tr, op))
+      if self.node_kinds.contains(id) {
+        self.node_transforms.set(id, tr)
+        self.node_opacities.set(id, op)
+        self.last_layout_emitted.set(id, (frame, tr, op))
+      }
     }
     self.nav.layout_commits.clear()
   }

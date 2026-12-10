@@ -43,6 +43,8 @@ pub const GESTURE_PHASE_ENDED : Int32 = 3
 
 pub const LIST_OVERSCAN_FACTOR : Double = 0.5
 
+pub const MAX_FRAME_PHASE_DEPTH : Int32 = 16
+
 pub const MAX_LEARNED_WIDTHS : Int32 = 3
 
 pub const NAV_FADE_MS : Double = 200.0
@@ -79,6 +81,8 @@ pub const PACER_RELAPSE_WINDOW_MS : Double = 4000.0
 
 pub const PACER_SAFETY_MARGIN : Double = 0.18
 
+pub const PACER_SLEEP_SPIKE_MS : Double = 10000.0
+
 pub const PACER_TREND_DAMPING : Double = 0.7
 
 pub const PACER_TREND_GAIN : Double = 0.1
@@ -114,6 +118,8 @@ pub fn build_selection_polygons(ArrayView[Rect], max_radius? : Double) -> Array[
 pub fn clamp_opacity(Double) -> Double
 
 pub fn classify_codepoint(Char) -> UnicodeWidthClass
+
+pub fn coalesce_host_inputs(ArrayView[HostInputEvent]) -> Array[HostInputEvent]
 
 pub fn color_rgba_to_rgba(ColorRGBA) -> @TailwindTokens.RgbaColor
 
@@ -513,6 +519,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::patch_props(Self[D], Int32, ViewPro
 pub fn[D : ToolkitDriver] FabricCoordinator::platform_kind(Self[D]) -> PlatformKind
 pub fn[D] FabricCoordinator::push_guest_event(Self[D], GuestEvent) -> Unit
 pub fn[D] FabricCoordinator::push_input(Self[D], HostInputEvent) -> Unit
+pub fn[D] FabricCoordinator::push_scroll_drag_move_at(Self[D], Int32, Double, Double, Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(Self[D], Int32) -> Bool
 pub fn[D] FabricCoordinator::register_list(Self[D], VirtualListState) -> Unit
 pub fn[D] FabricCoordinator::register_scroll(Self[D], ScrollViewState) -> Unit
@@ -564,6 +571,7 @@ pub fn FramePacer::cooldown_ms(Self) -> Double
 pub fn FramePacer::decision(Self, changed? : Bool) -> FramePacerDecision
 pub fn FramePacer::demote_count(Self) -> Int32
 pub fn FramePacer::divisor(Self) -> Int32
+pub fn FramePacer::dropped_spike_count(Self) -> Int32
 pub fn FramePacer::frame_interval_ms(Self) -> Double
 pub fn FramePacer::hot_count(Self) -> Int32
 pub fn FramePacer::is_idle(Self) -> Bool
@@ -576,6 +584,7 @@ pub fn FramePacer::probe_abort_count(Self) -> Int32
 pub fn FramePacer::promote_count(Self) -> Int32
 pub fn FramePacer::record_frame(Self, Double, Double, active? : Bool) -> FramePacerDecision
 pub fn FramePacer::reset(Self) -> Unit
+pub fn FramePacer::reset_frame_clock(Self) -> Unit
 pub fn FramePacer::set_idle(Self, Bool) -> FramePacerDecision
 pub fn FramePacer::set_max_fps(Self, Int32) -> Unit
 pub fn FramePacer::target_fps(Self) -> Int32
@@ -608,6 +617,29 @@ pub(all) enum FramePacerTier {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum FramePhase {
+  Input
+  Reconcile
+  Style
+  Layout
+  Commit
+}
+
+pub struct FramePhaseTracker {
+  // private fields
+}
+pub fn FramePhaseTracker::active_phase(Self) -> FramePhase?
+pub fn FramePhaseTracker::begin_frame(Self, Int64) -> Unit
+pub fn FramePhaseTracker::begin_phase(Self, FramePhase, Int64) -> Unit
+pub fn FramePhaseTracker::depth(Self) -> Int32
+pub fn FramePhaseTracker::end_phase(Self, Int64) -> Unit
+pub fn FramePhaseTracker::finish_frame(Self, Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> FrameSample
+pub fn FramePhaseTracker::is_active(Self) -> Bool
+pub fn FramePhaseTracker::new() -> Self
+pub fn FramePhaseTracker::reset(Self) -> Unit
+pub fn[T] FramePhaseTracker::with_phase(Self, FramePhase, () -> Int64, () -> T raise?) -> T raise?
+
+#derive(Eq, @debug.Debug)
 pub(all) struct FrameProfileSummary {
   sample_count : Int32
   total_frames : Int64
@@ -631,21 +663,30 @@ pub(all) struct FrameProfileSummary {
   total_main_instructions : UInt64
   avg_main_instructions : Double
 }
+pub fn FrameProfileSummary::avg_other_us(Self) -> Double
 pub fn FrameProfileSummary::empty() -> Self
 
 pub struct FrameProfiler {
   // private fields
 }
+pub fn FrameProfiler::avg_other_us(Self) -> Double
+pub fn FrameProfiler::begin_frame(Self, Int64) -> Unit
+pub fn FrameProfiler::begin_phase(Self, FramePhase, Int64) -> Unit
 pub fn FrameProfiler::capacity(Self) -> Int32
+pub fn FrameProfiler::end_frame(Self, Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> FrameSample
+pub fn FrameProfiler::end_phase(Self, Int64) -> Unit
 pub fn FrameProfiler::latest(Self) -> FrameSample?
 pub fn FrameProfiler::len(Self) -> Int32
+pub fn FrameProfiler::max_other_us(Self) -> Int64
 pub fn FrameProfiler::new(capacity? : Int32) -> Self
+pub fn FrameProfiler::other_us_at(Self, Int32) -> Int64?
 pub fn FrameProfiler::record(Self, input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> Unit
 pub fn FrameProfiler::record_sample(Self, FrameSample) -> Unit
 pub fn FrameProfiler::reset(Self) -> Unit
 pub fn FrameProfiler::sample_at(Self, Int32) -> FrameSample?
 pub fn FrameProfiler::summary(Self) -> FrameProfileSummary
 pub fn FrameProfiler::total_frames(Self) -> Int64
+pub fn[T] FrameProfiler::with_phase(Self, FramePhase, () -> Int64, () -> T raise?) -> T raise?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct FrameSample {
@@ -661,7 +702,9 @@ pub(all) struct FrameSample {
   nodes_recycled : Int32
   main_instructions : UInt64
 }
+pub fn FrameSample::accounted_us(Self) -> Int64
 pub fn FrameSample::new(input_us? : Int64, reconcile_us? : Int64, style_us? : Int64, layout_us? : Int64, commit_us? : Int64, total_us? : Int64, layout_skipped? : Bool, nodes_patched? : Int32, nodes_created? : Int32, nodes_recycled? : Int32, main_instructions? : UInt64) -> Self
+pub fn FrameSample::other_us(Self) -> Int64
 pub fn FrameSample::zero() -> Self
 
 #derive(Eq, @debug.Debug)
@@ -736,8 +779,11 @@ pub(all) enum HostInputEvent {
   Pinch(x~ : Double, y~ : Double, hit_id~ : Int32, scale~ : Double, phase~ : Int32)
   Rotation(x~ : Double, y~ : Double, hit_id~ : Int32, rotation~ : Double, phase~ : Int32)
   ScrollDragBegin(scroll_id~ : Int32)
+  ScrollDragBeginAt(scroll_id~ : Int32, timestamp_ms~ : Double)
   ScrollDragMove(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
+  ScrollDragMoveAt(scroll_id~ : Int32, dx~ : Double, dy~ : Double, timestamp_ms~ : Double)
   ScrollDragEnd(scroll_id~ : Int32, vx~ : Double?, vy~ : Double?)
+  ScrollDragEndAt(scroll_id~ : Int32, vx~ : Double?, vy~ : Double?, timestamp_ms~ : Double)
   WheelStep(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
   KeyDown(stroke~ : Keystroke, repeat~ : Bool)
   KeyUp(stroke~ : Keystroke)

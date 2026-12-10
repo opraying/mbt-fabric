@@ -254,6 +254,7 @@ priv struct LeavingNode {
   duration_ms : Double
   scale_out : Bool
   mut destroy : Bool
+  frame : Rect
 }
 
 ///|
@@ -496,9 +497,9 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::on_inserted(
 ) -> Unit {
   self.node_kinds.set(child, kind)
   self.node_parents.set(child, parent)
-  if self.leaving.contains(child) {
+  if self.leaving.get(child) is Some(lv) {
     self.leaving.remove(child)
-    let f = self.frame_of(child)
+    let f = self.node_frames.get(child).unwrap_or(lv.frame)
     self.commit_layout(driver, child, f, Transform2D::identity(), 1.0)
   }
   if kind == Screen && self.node_kinds.get(parent) == Some(Stack) {
@@ -583,6 +584,7 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::on_removing(
       duration_ms: NAV_LEAVE_MS,
       scale_out,
       destroy: deleting,
+      frame: self.frame_of(id),
     })
     return true
   }

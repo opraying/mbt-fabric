@@ -25,8 +25,21 @@ pub(all) enum HostInputEvent {
     phase~ : Int32,
   )
   ScrollDragBegin(scroll_id~ : Int32)
+  ScrollDragBeginAt(scroll_id~ : Int32, timestamp_ms~ : Double)
   ScrollDragMove(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
+  ScrollDragMoveAt(
+    scroll_id~ : Int32,
+    dx~ : Double,
+    dy~ : Double,
+    timestamp_ms~ : Double,
+  )
   ScrollDragEnd(scroll_id~ : Int32, vx~ : Double?, vy~ : Double?)
+  ScrollDragEndAt(
+    scroll_id~ : Int32,
+    vx~ : Double?,
+    vy~ : Double?,
+    timestamp_ms~ : Double,
+  )
   WheelStep(scroll_id~ : Int32, dx~ : Double, dy~ : Double)
   KeyDown(stroke~ : Keystroke, repeat~ : Bool)
   KeyUp(stroke~ : Keystroke)
@@ -49,6 +62,139 @@ pub fn[D] FabricCoordinator::push_input(
   ev : HostInputEvent,
 ) -> Unit {
   self.input_queue.push(ev)
+}
+
+///|
+/// Enqueue a scroll-drag move event carrying its exact OS hardware `timestamp_ms`,
+/// avoiding single-frame `dt = 1.0ms` velocity inflation on high-rate touch/trackpad input.
+pub fn[D] FabricCoordinator::push_scroll_drag_move_at(
+  self : FabricCoordinator[D],
+  scroll_id : Int32,
+  dx : Double,
+  dy : Double,
+  timestamp_ms : Double,
+) -> Unit {
+  self.input_queue.push(ScrollDragMoveAt(scroll_id~, dx~, dy~, timestamp_ms~))
+}
+
+///|
+fn input_event_target(ev : HostInputEvent) -> Int32 {
+  match ev {
+    PointerDown(hit_id~, ..)
+    | PointerMove(hit_id~, ..)
+    | PointerUp(hit_id~, ..)
+    | ContextMenu(hit_id~, ..)
+    | Pinch(hit_id~, ..)
+    | Rotation(hit_id~, ..) => hit_id
+    ScrollDragBegin(scroll_id~)
+    | ScrollDragBeginAt(scroll_id~, ..)
+    | ScrollDragMove(scroll_id~, ..)
+    | ScrollDragMoveAt(scroll_id~, ..)
+    | ScrollDragEnd(scroll_id~, ..)
+    | ScrollDragEndAt(scroll_id~, ..)
+    | WheelStep(scroll_id~, ..) => scroll_id
+    TextEdit(node_id~, ..)
+    | TextSelection(node_id~, ..)
+    | TextSubmit(node_id~)
+    | AxActivate(node_id~, ..) => node_id
+    KeyDown(..) | KeyUp(..) | SystemBack => 0
+  }
+}
+
+///|
+/// Coalesce consecutive same-target `ScrollDragMove`, sub-millisecond `ScrollDragMoveAt`,
+/// and `PointerMove` events within a single frame batch while preserving causal ordering
+/// (`A1, B1, A2` stays separate; `A1, A2` coalesces, mirroring RN `EventQueue.cpp`).
+pub fn coalesce_host_inputs(
+  inputs : ArrayView[HostInputEvent],
+) -> Array[HostInputEvent] {
+  let out : Array[HostInputEvent] = []
+  for ev in inputs {
+    match ev {
+      ScrollDragMove(scroll_id~, dx~, dy~) => {
+        let mut merged = false
+        let mut i = out.length() - 1
+        while i >= 0 {
+          if input_event_target(out[i]) == scroll_id {
+            match out[i] {
+              ScrollDragMove(scroll_id=prev_id, dx=prev_dx, dy=prev_dy) => {
+                out[i] = ScrollDragMove(
+                  scroll_id=prev_id,
+                  dx=prev_dx + dx,
+                  dy=prev_dy + dy,
+                )
+                merged = true
+              }
+              _ => ()
+            }
+            break
+          }
+          i -= 1
+        }
+        if !merged {
+          out.push(ev)
+        }
+      }
+      ScrollDragMoveAt(scroll_id~, dx~, dy~, timestamp_ms~) => {
+        let mut merged = false
+        let mut i = out.length() - 1
+        while i >= 0 {
+          if input_event_target(out[i]) == scroll_id {
+            match out[i] {
+              ScrollDragMoveAt(
+                scroll_id=prev_id,
+                dx=prev_dx,
+                dy=prev_dy,
+                timestamp_ms=prev_ts,
+              ) if timestamp_ms - prev_ts < 1.0 => {
+                let ts = if timestamp_ms > prev_ts {
+                  timestamp_ms
+                } else {
+                  prev_ts
+                }
+                out[i] = ScrollDragMoveAt(
+                  scroll_id=prev_id,
+                  dx=prev_dx + dx,
+                  dy=prev_dy + dy,
+                  timestamp_ms=ts,
+                )
+                merged = true
+              }
+              _ => ()
+            }
+            break
+          }
+          i -= 1
+        }
+        if !merged {
+          out.push(ev)
+        }
+      }
+      PointerMove(x~, y~, hit_id~) => {
+        let mut merged = false
+        let mut i = out.length() - 1
+        while i >= 0 {
+          let prev = out[i]
+          if input_event_target(prev) == hit_id {
+            if prev is PointerMove(..) {
+              out[i] = PointerMove(x~, y~, hit_id~)
+              merged = true
+            }
+            break
+          }
+          if prev is PointerMove(..) {
+            break
+          }
+          i -= 1
+        }
+        if !merged {
+          out.push(ev)
+        }
+      }
+      _ => out.push(ev)
+    }
+  }
+  out
 }
 
 ///|
@@ -90,8 +236,13 @@ fn[D : ToolkitDriver] FabricCoordinator::process_inputs(
   self : FabricCoordinator[D],
   now_ms : Double,
 ) -> Unit {
-  let inputs = self.input_queue
+  let raw_inputs = self.input_queue
   self.input_queue = []
+  let inputs = if raw_inputs.length() > 1 {
+    coalesce_host_inputs(raw_inputs)
+  } else {
+    raw_inputs
+  }
   let platform = self.driver.platform_kind()
   for ev in inputs {
     match ev {
@@ -105,10 +256,21 @@ fn[D : ToolkitDriver] FabricCoordinator::process_inputs(
       // scroll drags, KeyDown keymap shortcuts, or Tab focus traversal.
       ContextMenu(..) | Pinch(..) | Rotation(..) | KeyUp(..) => ()
       ScrollDragBegin(scroll_id~) => self.scrolls.drag_begin(scroll_id, now_ms)
+      ScrollDragBeginAt(scroll_id~, timestamp_ms~) =>
+        self.scrolls.drag_begin(scroll_id, timestamp_ms)
       ScrollDragMove(scroll_id~, dx~, dy~) =>
         self.scrolls.drag_move(scroll_id, dx, dy, now_ms)
+      ScrollDragMoveAt(scroll_id~, dx~, dy~, timestamp_ms~) =>
+        self.scrolls.drag_move(scroll_id, dx, dy, timestamp_ms)
       ScrollDragEnd(scroll_id~, vx~, vy~) =>
         self.scrolls.drag_end(scroll_id, now_ms, vx_override=vx, vy_override=vy)
+      ScrollDragEndAt(scroll_id~, vx~, vy~, timestamp_ms~) =>
+        self.scrolls.drag_end(
+          scroll_id,
+          timestamp_ms,
+          vx_override=vx,
+          vy_override=vy,
+        )
       WheelStep(scroll_id~, dx~, dy~) =>
         self.scrolls.wheel_step(scroll_id, dx, dy, now_ms)
       KeyDown(stroke~, repeat~) => {

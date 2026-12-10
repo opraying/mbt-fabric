@@ -108,6 +108,23 @@ pub fn FrameSample::new(
 }
 
 ///|
+/// Return the sum of the five attributed pipeline stages (`input + reconcile + style + layout + commit`).
+pub fn FrameSample::accounted_us(self : FrameSample) -> Int64 {
+  self.input_us +
+  self.reconcile_us +
+  self.style_us +
+  self.layout_us +
+  self.commit_us
+}
+
+///|
+/// Return the unattributed wall-clock residual (`max(0, total_us - accounted_us())`),
+/// exposing host/OS/app time spent outside the five explicitly timed stages.
+pub fn FrameSample::other_us(self : FrameSample) -> Int64 {
+  clamp_nonneg_i64(self.total_us - self.accounted_us())
+}
+
+///|
 /// Aggregated frame-timing percentiles, layout-skip rate, and 60Hz/120Hz budget
 /// adherence over the active rolling window of `FrameProfiler`.
 #derive(Eq, @debug.Debug)
@@ -164,6 +181,22 @@ pub fn FrameProfileSummary::empty() -> FrameProfileSummary {
 }
 
 ///|
+/// Return the average unattributed wall-clock residual (`max(0.0, avg_total_us - sum(avg_stages))`).
+pub fn FrameProfileSummary::avg_other_us(self : FrameProfileSummary) -> Double {
+  let accounted = self.avg_input_us +
+    self.avg_reconcile_us +
+    self.avg_style_us +
+    self.avg_layout_us +
+    self.avg_commit_us
+  let residual = self.avg_total_us - accounted
+  if residual < 0.0 {
+    0.0
+  } else {
+    residual
+  }
+}
+
+///|
 /// Fixed-capacity ring-buffer profiler storing frame stages in preallocated
 /// structure-of-arrays `FixedArray` slots so `record()` and `summary()` perform
 /// zero per-frame heap allocations on the hot path.
@@ -178,12 +211,14 @@ pub struct FrameProfiler {
   priv layout_us : FixedArray[Int64]
   priv commit_us : FixedArray[Int64]
   priv total_us : FixedArray[Int64]
+  priv other_us : FixedArray[Int64]
   priv layout_skipped : FixedArray[Bool]
   priv nodes_patched : FixedArray[Int32]
   priv nodes_created : FixedArray[Int32]
   priv nodes_recycled : FixedArray[Int32]
   priv main_instructions : FixedArray[UInt64]
   priv scratch : FixedArray[Int64]
+  priv phase_tracker : FramePhaseTracker
 }
 
 ///|
@@ -204,12 +239,14 @@ pub fn FrameProfiler::new(
     layout_us: FixedArray::make(cap, 0L),
     commit_us: FixedArray::make(cap, 0L),
     total_us: FixedArray::make(cap, 0L),
+    other_us: FixedArray::make(cap, 0L),
     layout_skipped: FixedArray::make(cap, false),
     nodes_patched: FixedArray::make(cap, 0),
     nodes_created: FixedArray::make(cap, 0),
     nodes_recycled: FixedArray::make(cap, 0),
     main_instructions: FixedArray::make(cap, 0UL),
     scratch: FixedArray::make(cap, 0L),
+    phase_tracker: FramePhaseTracker::new(),
   }
 }
 
@@ -264,6 +301,7 @@ pub fn FrameProfiler::record(
   self.layout_us[idx] = lay
   self.commit_us[idx] = com
   self.total_us[idx] = tot
+  self.other_us[idx] = clamp_nonneg_i64(tot - (inp + rec + sty + lay + com))
   self.layout_skipped[idx] = layout_skipped
   self.nodes_patched[idx] = clamp_nonneg_i32(nodes_patched)
   self.nodes_created[idx] = clamp_nonneg_i32(nodes_created)
@@ -343,11 +381,60 @@ pub fn FrameProfiler::sample_at(
 }
 
 ///|
+/// Return the unattributed wall-clock residual (`other_us`) of the sample at
+/// chronological `index`, or `None` when out of bounds.
+pub fn FrameProfiler::other_us_at(
+  self : FrameProfiler,
+  index : Int32,
+) -> Int64? {
+  if index < 0 || index >= self.count {
+    return None
+  }
+  let oldest = if self.count < self.cap { 0 } else { self.write_idx }
+  let raw = oldest + index
+  let slot = if raw >= self.cap { raw - self.cap } else { raw }
+  Some(self.other_us[slot])
+}
+
+///|
+/// Return the mean per-frame unattributed wall-clock residual (`other_us`)
+/// across the active rolling window (`0.0` when empty).
+pub fn FrameProfiler::avg_other_us(self : FrameProfiler) -> Double {
+  let n = self.count
+  if n == 0 {
+    return 0.0
+  }
+  let mut sum = 0L
+  for i in 0..<n {
+    sum += self.other_us[i]
+  }
+  sum.to_double() / n.to_double()
+}
+
+///|
+/// Return the maximum per-frame unattributed wall-clock residual (`other_us`)
+/// in the active rolling window (`0L` when empty).
+pub fn FrameProfiler::max_other_us(self : FrameProfiler) -> Int64 {
+  let n = self.count
+  if n == 0 {
+    return 0L
+  }
+  let mut hi = 0L
+  for i in 0..<n {
+    if self.other_us[i] > hi {
+      hi = self.other_us[i]
+    }
+  }
+  hi
+}
+
+///|
 /// Reset recorded frames and counters while retaining the preallocated buffers.
 pub fn FrameProfiler::reset(self : FrameProfiler) -> Unit {
   self.write_idx = 0
   self.count = 0
   self.total_frames = 0L
+  self.phase_tracker.reset()
 }
 
 ///|

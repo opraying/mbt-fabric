@@ -185,33 +185,6 @@ pub(all) enum PropOverride[T] {
 }
 
 ///|
-/// 2D affine view transform decomposed into translation, scale, and rotation (degrees).
-#derive(Eq, @debug.Debug)
-pub(all) struct Transform2D {
-  tx : Double
-  ty : Double
-  sx : Double
-  sy : Double
-  rotate_deg : Double
-}
-
-///|
-/// Identity `Transform2D` (`tx=0, ty=0, sx=1, sy=1, rotate_deg=0`).
-pub fn Transform2D::identity() -> Transform2D {
-  { tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0, rotate_deg: 0.0, }
-}
-
-///|
-/// Return `true` when `self` is the identity transform.
-pub fn Transform2D::is_identity(self : Transform2D) -> Bool {
-  self.tx == 0.0 &&
-  self.ty == 0.0 &&
-  self.sx == 1.0 &&
-  self.sy == 1.0 &&
-  self.rotate_deg == 0.0
-}
-
-///|
 /// Canonical visual paint properties of a native view container.
 #derive(Eq, @debug.Debug)
 pub(all) struct ViewVisuals {
@@ -227,6 +200,10 @@ pub(all) struct ViewVisuals {
   backdrop_filter : @TailwindTokens.FilterSpec?
   opacity : Double
   transform : Transform2D
+  /// Ordered CSS transform operations preserving `%` translates, `skewX`/`skewY`, 3D ops, and op order.
+  transform_ops : Array[@TailwindTokens.TransformOp]
+  /// Optional CSS `transform-origin` string (e.g. `"top left"`, `"50% 50%"`).
+  transform_origin : String?
   clips : Bool
   hidden : Bool
   cursor : CursorMode?
@@ -252,6 +229,8 @@ pub fn ViewVisuals::default() -> ViewVisuals {
     backdrop_filter: None,
     opacity: 1.0,
     transform: Transform2D::identity(),
+    transform_ops: [],
+    transform_origin: None,
     clips: false,
     hidden: false,
     cursor: None,
@@ -285,6 +264,7 @@ pub fn ViewVisuals::is_visually_empty(self : ViewVisuals) -> Bool {
   self.backdrop_filter is None &&
   self.opacity == 1.0 &&
   self.transform.is_identity() &&
+  self.transform_ops.is_empty() &&
   !self.clips &&
   !self.hidden &&
   self.cursor is None &&
@@ -377,6 +357,7 @@ pub fn RareVisualBox::from_view(v : ViewVisuals) -> RareVisualBox? {
     v.filter is None &&
     v.backdrop_filter is None &&
     v.transform.is_identity() &&
+    v.transform_ops.is_empty() &&
     !has_outline {
     None
   } else {

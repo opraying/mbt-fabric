@@ -65,6 +65,11 @@ pub const PACER_MAX_COOLDOWN_MS : Double = 8000.0
 pub const PACER_RELAPSE_WINDOW_MS : Double = 4000.0
 
 ///|
+/// Maximum plausible frame duration or inter-frame wall gap in milliseconds
+/// before discarding a sleep/background/debugger-pause spike (`10_000.0ms`).
+pub const PACER_SLEEP_SPIKE_MS : Double = 10000.0
+
+///|
 /// Discrete pacing tier derived from active divisor and idle state.
 #derive(Eq, @debug.Debug)
 pub(all) enum FramePacerTier {
@@ -120,6 +125,9 @@ pub struct FramePacer {
   priv mut demote_count : Int32
   priv mut promote_count : Int32
   priv mut probe_abort_count : Int32
+  priv mut last_frame_ms : Double
+  priv mut has_last_frame_ms : Bool
+  priv mut dropped_spike_count : Int32
 }
 
 ///|
@@ -178,6 +186,9 @@ pub fn FramePacer::new(max_fps~ : Int32 = PACER_DEFAULT_MAX_FPS) -> FramePacer {
     demote_count: 0,
     promote_count: 0,
     probe_abort_count: 0,
+    last_frame_ms: 0.0,
+    has_last_frame_ms: false,
+    dropped_spike_count: 0,
   }
 }
 
@@ -204,6 +215,18 @@ pub fn FramePacer::reset(self : FramePacer) -> Unit {
   self.demote_count = 0
   self.promote_count = 0
   self.probe_abort_count = 0
+  self.last_frame_ms = 0.0
+  self.has_last_frame_ms = false
+  self.dropped_spike_count = 0
+}
+
+///|
+/// Re-anchor the wall-clock frame baseline after returning from background,
+/// display sleep, or a debugger pause so the next frame starts a fresh interval
+/// without spanning idle/suspended wall time or triggering spurious demotions.
+pub fn FramePacer::reset_frame_clock(self : FramePacer) -> Unit {
+  self.has_last_frame_ms = false
+  self.consecutive_over = 0
 }
 
 ///|
@@ -301,6 +324,12 @@ pub fn FramePacer::probe_abort_count(self : FramePacer) -> Int32 {
 }
 
 ///|
+/// Return the total number of `>10_000.0ms` sleep/pause spikes dropped since creation/reset.
+pub fn FramePacer::dropped_spike_count(self : FramePacer) -> Int32 {
+  self.dropped_spike_count
+}
+
+///|
 /// Return the current `FramePacerTier`.
 pub fn FramePacer::tier(self : FramePacer) -> FramePacerTier {
   pacer_tier_for(self.max_fps, self.divisor, self.idle)
@@ -345,6 +374,7 @@ pub fn FramePacer::set_idle(
   self.idle = idle
   if idle {
     self.consecutive_over = 0
+    self.has_last_frame_ms = false
   }
   self.decision(changed~)
 }
@@ -384,7 +414,29 @@ pub fn FramePacer::record_frame(
   if self.idle {
     self.idle = false
     self.consecutive_over = 0
+    self.has_last_frame_ms = false
     changed = true
+  }
+  let now_valid = !now_ms.is_nan() &&
+    now_ms != @double.infinity &&
+    now_ms != @double.neg_infinity
+  let work_spike = frame_work_ms.is_nan() ||
+    frame_work_ms > PACER_SLEEP_SPIKE_MS
+  let wall_gap_spike = self.has_last_frame_ms &&
+    now_valid &&
+    now_ms - self.last_frame_ms > PACER_SLEEP_SPIKE_MS
+  if work_spike || wall_gap_spike {
+    if now_valid {
+      self.last_frame_ms = now_ms
+      self.has_last_frame_ms = true
+    }
+    self.dropped_spike_count += 1
+    self.consecutive_over = 0
+    return self.decision(changed~)
+  }
+  if now_valid {
+    self.last_frame_ms = now_ms
+    self.has_last_frame_ms = true
   }
   let work = if frame_work_ms < 0.0 { 0.0 } else { frame_work_ms }
   let base = self.base_interval_ms()

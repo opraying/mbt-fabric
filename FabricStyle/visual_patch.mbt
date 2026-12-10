@@ -109,32 +109,6 @@ fn mask_states_for_disabled(states : UInt32) -> UInt32 {
 }
 
 ///|
-fn extract_transform_2d(
-  ops : Array[@TailwindTokens.TransformOp],
-) -> Transform2D {
-  if ops.is_empty() {
-    return Transform2D::identity()
-  }
-  let mut tx = 0.0
-  let mut ty = 0.0
-  let mut sx = 1.0
-  let mut sy = 1.0
-  let mut rot = 0.0
-  for op in ops {
-    match op {
-      TranslateX(v) => tx = v
-      TranslateY(v) => ty = v
-      ScaleX(v) => sx = v
-      ScaleY(v) => sy = v
-      RotateDeg(v) => rot = v
-      RotateZ(v) => rot = v
-      _ => ()
-    }
-  }
-  { tx, ty, sx, sy, rotate_deg: rot, }
-}
-
-///|
 fn tw_text_align_code(a : @TailwindTokens.TextAlign) -> Int32 {
   match a {
     Left | Start => 0
@@ -237,6 +211,8 @@ priv struct ViewVisualsBuf {
   mut backdrop_filter : @TailwindTokens.FilterSpec?
   mut opacity : Double
   mut transform : Transform2D
+  mut transform_ops : Array[@TailwindTokens.TransformOp]
+  mut transform_origin : String?
   mut clips : Bool
   mut hidden : Bool
   mut cursor : CursorMode?
@@ -261,6 +237,8 @@ fn ViewVisualsBuf::default() -> ViewVisualsBuf {
     backdrop_filter: None,
     opacity: 1.0,
     transform: Transform2D::identity(),
+    transform_ops: [],
+    transform_origin: None,
     clips: false,
     hidden: false,
     cursor: None,
@@ -286,6 +264,8 @@ fn ViewVisualsBuf::to_view(self : ViewVisualsBuf) -> ViewVisuals {
     backdrop_filter: self.backdrop_filter,
     opacity: self.opacity,
     transform: self.transform,
+    transform_ops: self.transform_ops,
+    transform_origin: self.transform_origin,
     clips: self.clips,
     hidden: self.hidden,
     cursor: self.cursor,
@@ -422,8 +402,16 @@ fn apply_visual_patch_into(
     Unchanged => ()
   }
   match patch.transform {
-    Override(tr) => v.transform = tr
-    Unset => if fallback_view is Some(fb) { v.transform = fb.transform }
+    Override(tr) => {
+      v.transform = tr
+      v.transform_ops = transform_2d_to_ops(tr)
+    }
+    Unset =>
+      if fallback_view is Some(fb) {
+        v.transform = fb.transform
+        v.transform_ops = fb.transform_ops
+        v.transform_origin = fb.transform_origin
+      }
     Unchanged => ()
   }
   match patch.cursor {

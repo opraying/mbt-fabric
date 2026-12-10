@@ -57,6 +57,10 @@ pub const TW_DEP_WINDOW_ACTIVE : UInt32 = 16384
 
 pub fn can_elide_view(NodeVisuals, has_events? : Bool, tracked_states? : UInt32) -> Bool
 
+pub fn compose_transform_ops(ArrayView[@TailwindTokens.TransformOp], width? : Double, height? : Double) -> AffineMatrix2D
+
+pub fn compose_transform_ops_around_origin(ArrayView[@TailwindTokens.TransformOp], Double, Double, origin? : String) -> AffineMatrix2D
+
 pub fn cubic_bezier_progress(Double, Double, Double, Double, Double) -> Double
 
 pub fn diff_visuals(NodeVisuals?, NodeVisuals) -> (VisualPatch, Bool)
@@ -73,6 +77,8 @@ pub fn parse_background_paint(String, @TailwindTokens.DesignSystemSpec, size? : 
 
 pub fn parse_text_shadows(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, font_size? : Double, current_color? : @TailwindTokens.RgbaColor) -> Array[TextShadow]
 
+pub fn parse_transform_origin(String?, Double, Double) -> (Double, Double)
+
 pub fn resolve_css_paint_color(String, @TailwindTokens.DesignSystemSpec, dark? : Bool, current? : @TailwindTokens.RgbaColor) -> @TailwindTokens.RgbaColor?
 
 pub fn resolve_css_var_value(String, @TailwindTokens.DesignSystemSpec) -> String
@@ -88,6 +94,23 @@ pub fn to_taffy_style(@Tailwind.ResolvedStyle, base_patch? : StylePatch, inline_
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AffineMatrix2D {
+  a : Double
+  b : Double
+  c : Double
+  d : Double
+  tx : Double
+  ty : Double
+}
+pub fn AffineMatrix2D::apply_point(Self, Double, Double) -> (Double, Double)
+pub fn AffineMatrix2D::decompose(Self) -> DecomposedTransform2D
+pub fn AffineMatrix2D::from_transform_2d(Transform2D) -> Self
+pub fn AffineMatrix2D::identity() -> Self
+pub fn AffineMatrix2D::is_identity(Self) -> Bool
+pub fn AffineMatrix2D::mul(Self, Self) -> Self
+pub fn AffineMatrix2D::to_transform_2d(Self) -> Transform2D
+
 #derive(Eq, @debug.Debug)
 pub(all) struct BackgroundLayer {
   kind : BackgroundLayerKind
@@ -180,6 +203,18 @@ pub fn CursorMode::from_tailwind(@TailwindTokens.CursorStyleSpec) -> Self
 pub fn CursorMode::parse(StringView) -> Self?
 pub fn CursorMode::to_code(Self) -> Int32
 pub fn CursorMode::to_css(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecomposedTransform2D {
+  tx : Double
+  ty : Double
+  sx : Double
+  sy : Double
+  rotate_deg : Double
+  skew_x_deg : Double
+}
+pub fn DecomposedTransform2D::identity() -> Self
+pub fn DecomposedTransform2D::is_identity(Self) -> Bool
 
 #alias(StyleContext)
 #derive(Eq, @debug.Debug)
@@ -612,6 +647,8 @@ pub(all) struct ViewVisuals {
   backdrop_filter : @TailwindTokens.FilterSpec?
   opacity : Double
   transform : Transform2D
+  transform_ops : Array[@TailwindTokens.TransformOp]
+  transform_origin : String?
   clips : Bool
   hidden : Bool
   cursor : CursorMode?
@@ -622,7 +659,10 @@ pub(all) struct ViewVisuals {
   tab_index : Int32?
 }
 pub fn ViewVisuals::default() -> Self
+pub fn ViewVisuals::has_transform(Self) -> Bool
 pub fn ViewVisuals::is_visually_empty(Self) -> Bool
+pub fn ViewVisuals::resolve_transform_2d(Self, Double, Double) -> Transform2D
+pub fn ViewVisuals::resolve_transform_matrix(Self, Double, Double, centered_anchor? : Bool) -> AffineMatrix2D
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VisualPatch {
@@ -638,6 +678,8 @@ pub(all) struct VisualPatch {
   backdrop_filter : PatchVal[@TailwindTokens.FilterSpec?]
   opacity : PatchVal[Double]
   transform : PatchVal[Transform2D]
+  transform_ops : PatchVal[Array[@TailwindTokens.TransformOp]]
+  transform_origin : PatchVal[String?]
   clips : PatchVal[Bool]
   hidden : PatchVal[Bool]
   cursor : PatchVal[CursorMode?]

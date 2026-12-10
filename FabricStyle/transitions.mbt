@@ -184,6 +184,13 @@ fn sample_visuals(tr : NodeTransition, progress : Double) -> NodeVisuals {
   } else {
     tv.view.transform
   }
+  let next_tr_ops = if tr.animate_transform &&
+    tr.from_transform != tr.to_transform &&
+    !has_non_decomposable_ops(tv.view.transform_ops) {
+    transform_2d_to_ops(next_tr)
+  } else {
+    tv.view.transform_ops
+  }
   {
     ..tv,
     view: {
@@ -191,6 +198,7 @@ fn sample_visuals(tr : NodeTransition, progress : Double) -> NodeVisuals {
       background: next_bg,
       opacity: next_op,
       transform: next_tr,
+      transform_ops: next_tr_ops,
     },
     text: { ..tv.text, color: next_tc, },
   }
@@ -228,7 +236,8 @@ pub fn TransitionTracker::sync_target(
       if existing.target_visuals.view.background == target.view.background &&
         existing.target_visuals.text.color == target.text.color &&
         existing.target_visuals.view.opacity == target.view.opacity &&
-        existing.target_visuals.view.transform == target.view.transform {
+        existing.target_visuals.view.transform == target.view.transform &&
+        existing.target_visuals.view.transform_ops == target.view.transform_ops {
         return existing.current_visuals
       }
       existing.current_visuals

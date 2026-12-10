@@ -14,6 +14,8 @@ pub(all) struct VisualPatch {
   backdrop_filter : PatchVal[@TailwindTokens.FilterSpec?]
   opacity : PatchVal[Double]
   transform : PatchVal[Transform2D]
+  transform_ops : PatchVal[Array[@TailwindTokens.TransformOp]]
+  transform_origin : PatchVal[String?]
   clips : PatchVal[Bool]
   hidden : PatchVal[Bool]
   cursor : PatchVal[CursorMode?]
@@ -72,6 +74,8 @@ pub fn diff_visuals(
         backdrop_filter: Set(next.view.backdrop_filter),
         opacity: Set(next.view.opacity),
         transform: Set(next.view.transform),
+        transform_ops: Set(next.view.transform_ops),
+        transform_origin: Set(next.view.transform_origin),
         clips: Set(next.view.clips),
         hidden: Set(next.view.hidden),
         cursor: Set(next.view.cursor),
@@ -128,6 +132,16 @@ pub fn diff_visuals(
         ),
         opacity: diff_value(p.view.opacity, next.view.opacity, changed),
         transform: diff_value(p.view.transform, next.view.transform, changed),
+        transform_ops: diff_value(
+          p.view.transform_ops,
+          next.view.transform_ops,
+          changed,
+        ),
+        transform_origin: diff_value(
+          p.view.transform_origin,
+          next.view.transform_origin,
+          changed,
+        ),
         clips: diff_value(p.view.clips, next.view.clips, changed),
         hidden: diff_value(p.view.hidden, next.view.hidden, changed),
         cursor: diff_value(p.view.cursor, next.view.cursor, changed),
@@ -252,6 +266,8 @@ pub fn VisualPatch::is_empty(self : VisualPatch) -> Bool {
   !patch_is_set(self.backdrop_filter) &&
   !patch_is_set(self.opacity) &&
   !patch_is_set(self.transform) &&
+  !patch_is_set(self.transform_ops) &&
+  !patch_is_set(self.transform_origin) &&
   !patch_is_set(self.clips) &&
   !patch_is_set(self.hidden) &&
   !patch_is_set(self.cursor) &&
