@@ -131,6 +131,50 @@ fn diff_opt_str(
 }
 
 ///|
+/// Verified `Int32` diff: delegates the Keep/Set decision to
+/// `@FabricKernel.style_patch_diff` (presence always present here).
+fn diff_int32_value(
+  prev : Int32,
+  next : Int32,
+  changed : Ref[Bool],
+) -> PatchVal[Int32] {
+  let outcome = @FabricKernel.style_patch_diff(true, prev, true, next)
+  if outcome.is_set {
+    changed.val = true
+    Set(next)
+  } else {
+    Keep
+  }
+}
+
+///|
+/// Verified optional-`Int32` diff: a `Some(x) -> None` transition yields
+/// `Set(None)` via the kernel outcome, so resets never leak the old value.
+fn diff_opt_int32(
+  prev : Int32?,
+  next : Int32?,
+  changed : Ref[Bool],
+) -> PatchVal[Int32?] {
+  let (prev_has, prev_val) = match prev {
+    Some(v) => (true, v)
+    None => (false, 0)
+  }
+  let (next_has, next_val) = match next {
+    Some(v) => (true, v)
+    None => (false, 0)
+  }
+  let outcome = @FabricKernel.style_patch_diff(
+    prev_has, prev_val, next_has, next_val,
+  )
+  if outcome.is_set {
+    changed.val = true
+    Set(next)
+  } else {
+    Keep
+  }
+}
+
+///|
 /// Compute a reset-safe `VisualPatch` between `prev` and `next`, returning `(patch, any_changed)`.
 ///
 /// Field comparisons read `prev` directly (no per-field `Option::map` closure
@@ -245,10 +289,14 @@ pub fn diff_visuals(
           next.view.touch_action,
           changed,
         ),
-        tab_index: diff_value(p.view.tab_index, next.view.tab_index, changed),
+        tab_index: diff_opt_int32(
+          p.view.tab_index,
+          next.view.tab_index,
+          changed,
+        ),
         text_color: diff_value(p.text.color, next.text.color, changed),
         font_size: diff_value(p.text.font_size, next.text.font_size, changed),
-        font_weight: diff_value(
+        font_weight: diff_int32_value(
           p.text.font_weight,
           next.text.font_weight,
           changed,
@@ -269,9 +317,17 @@ pub fn diff_visuals(
           next.text.letter_spacing,
           changed,
         ),
-        text_align: diff_value(p.text.text_align, next.text.text_align, changed),
-        max_lines: diff_value(p.text.max_lines, next.text.max_lines, changed),
-        text_decoration: diff_value(
+        text_align: diff_int32_value(
+          p.text.text_align,
+          next.text.text_align,
+          changed,
+        ),
+        max_lines: diff_int32_value(
+          p.text.max_lines,
+          next.text.max_lines,
+          changed,
+        ),
+        text_decoration: diff_int32_value(
           p.text.text_decoration,
           next.text.text_decoration,
           changed,
@@ -281,7 +337,7 @@ pub fn diff_visuals(
           next.text.placeholder_color,
           changed,
         ),
-        text_transform: diff_value(
+        text_transform: diff_int32_value(
           p.text.text_transform,
           next.text.text_transform,
           changed,

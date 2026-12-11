@@ -50,22 +50,32 @@ pub fn HoverTracker::move_over(
   self : HoverTracker,
   under : Array[Int32],
 ) -> Array[HoverEvent] {
+  // Deduplicate the hit chain (outermost-first) so repeated ids can never
+  // emit duplicate enter/leave events.
+  let chain : Array[Int32] = []
+  for id in under {
+    if !chain.contains(id) {
+      chain.push(id)
+    }
+  }
   let events : Array[HoverEvent] = []
   let mut i = self.over.length() - 1
   while i >= 0 {
     let id = self.over[i]
-    if !under.contains(id) {
+    // Proved diff classification (`runtime_hover_event`): 1 == leave.
+    if @FabricKernel.runtime_hover_event(true, chain.contains(id)) == 1 {
       events.push({ kind: MouseLeave, id, })
     }
     i -= 1
   }
-  for id in under {
-    if !self.over.contains(id) {
+  for id in chain {
+    // Proved diff classification (`runtime_hover_event`): 2 == enter.
+    if @FabricKernel.runtime_hover_event(self.over.contains(id), true) == 2 {
       events.push({ kind: MouseEnter, id, })
     }
   }
   self.over.clear()
-  for id in under {
+  for id in chain {
     self.over.push(id)
   }
   events

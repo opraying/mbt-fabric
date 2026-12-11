@@ -131,19 +131,26 @@ pub fn FramePhaseTracker::begin_phase(
     self.frame_active = true
     self.frame_start_us = now_us
   }
-  if self.depth > 0 {
+  // Proved transition (`runtime_phase_after_begin`): credit the tracked top
+  // only when no overflow phase is already open, so time spent inside
+  // untracked overflow nesting is never double-counted into a tracked phase.
+  let step = @FabricKernel.runtime_phase_after_begin(
+    self.depth,
+    self.overflow_depth,
+    MAX_FRAME_PHASE_DEPTH,
+  )
+  if step.credit_top == 1 && self.depth > 0 {
     let top = self.depth - 1
     self.add_phase_us(self.stack_phase[top], now_us - self.stack_start_us[top])
     self.stack_start_us[top] = now_us
   }
-  if self.depth < MAX_FRAME_PHASE_DEPTH {
+  if step.tracked > self.depth {
     let idx = self.depth
     self.stack_phase[idx] = phase
     self.stack_start_us[idx] = now_us
-    self.depth = idx + 1
-  } else {
-    self.overflow_depth += 1
   }
+  self.depth = step.tracked
+  self.overflow_depth = step.overflow
 }
 
 ///|
@@ -152,18 +159,29 @@ pub fn FramePhaseTracker::end_phase(
   self : FramePhaseTracker,
   now_us : Int64,
 ) -> Unit {
-  if self.overflow_depth > 0 {
-    self.overflow_depth -= 1
+  if self.depth + self.overflow_depth <= 0 {
     return
   }
-  if self.depth <= 0 {
+  // Proved transition (`runtime_phase_after_end`): closing an overflow phase
+  // resumes the tracked top at `now_us` instead of leaking overflow time
+  // into the tracked phase when it eventually closes.
+  let step = @FabricKernel.runtime_phase_after_end(
+    self.depth,
+    self.overflow_depth,
+    MAX_FRAME_PHASE_DEPTH,
+  )
+  if self.overflow_depth > 0 {
+    if step.resume_top == 1 && self.depth > 0 {
+      self.stack_start_us[self.depth - 1] = now_us
+    }
+    self.overflow_depth = step.overflow
     return
   }
   let top = self.depth - 1
   self.add_phase_us(self.stack_phase[top], now_us - self.stack_start_us[top])
-  self.depth = top
-  if top > 0 {
-    self.stack_start_us[top - 1] = now_us
+  self.depth = step.tracked
+  if step.tracked > 0 {
+    self.stack_start_us[step.tracked - 1] = now_us
   }
 }
 

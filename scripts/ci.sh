@@ -25,6 +25,9 @@ echo "==> 4. tests (release: native + js)"
 moon test --release --target native
 moon test --release --target js
 
+echo "==> 4b. formal verification (moon prove: FabricKernel)"
+./scripts/verify-prove.sh FabricKernel
+
 echo "==> 5. consumer SDK tarball & standalone check"
 ./scripts/pack-sdk.sh --check
 ./scripts/test-sdk-consumer.sh

@@ -335,7 +335,10 @@ fn FrameBudgetScheduler::try_step_task(
     self.finalize_end(task, Superseded, report_counts)
     return false
   }
-  if task.max_steps > 0 && task.steps_taken >= task.max_steps {
+  // Proved saturation (`runtime_steps_remaining`): `0` remaining iff a
+  // bounded task has already taken `max_steps` steps (`-1` = unlimited).
+  if @FabricKernel.runtime_steps_remaining(task.max_steps, task.steps_taken) ==
+    0 {
     self.finalize_end(task, OverLimit, report_counts)
     return false
   }
@@ -346,7 +349,8 @@ fn FrameBudgetScheduler::try_step_task(
   report_counts[0] += 1
   match (task.run_step)() {
     OutcomeMore =>
-      if task.max_steps > 0 && task.steps_taken >= task.max_steps {
+      if @FabricKernel.runtime_steps_remaining(task.max_steps, task.steps_taken) ==
+        0 {
         self.finalize_end(task, OverLimit, report_counts)
       }
     OutcomeReady => {

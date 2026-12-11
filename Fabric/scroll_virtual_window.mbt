@@ -104,8 +104,12 @@ pub fn VirtualListState::visible_window(
       }
     Some((first, last)) => {
       let fw = self.fenwick
-      let end_index = last + 1
-      let top_spacer = (self.item_offset(first) - self.padding_start).max(0.0)
+      // Proved bounds (`runtime_window_clamp`): `0 <= start <= end <= count`.
+      let win = @FabricKernel.runtime_window_clamp(first, last + 1, self.count)
+      let end_index = win.end
+      let top_spacer = (self.item_offset(win.start) - self.padding_start).max(
+        0.0,
+      )
       let last_row = last / fw.cols
       let rendered_bottom = self.padding_start +
         fw.row_fenwick.prefix(last_row) +
@@ -250,7 +254,10 @@ pub fn compute_virtual_window(
   } else {
     raw_end
   }
-  let end_index = end_clamped.clamp(min=start_index, max=n)
+  // Proved bounds (`runtime_window_clamp`): `0 <= start <= end <= n`.
+  let win = @FabricKernel.runtime_window_clamp(start_index, end_clamped, n)
+  let start_index = win.start
+  let end_index = win.end
   let top_spacer = fw.prefix(start_index)
   let bottom_spacer = (total_height - fw.prefix(end_index)).max(0.0)
   { start_index, end_index, top_spacer, bottom_spacer, total_height, }

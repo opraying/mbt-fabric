@@ -57,9 +57,13 @@ priv struct CacheKey {
   states : UInt32
   position : UInt32
   current_color : UInt32
-  viewport_w : Int32
-  viewport_h : Int32
-  container_w : Int32
+  // Exact widths (not rounded): the compiler evaluates breakpoints against
+  // the exact `Double`, so rounding here would collide widths straddling a
+  // breakpoint (e.g. `767.6` vs `768.4` around `md:`). The hash below may
+  // collide freely; `Eq` on the exact fields decides.
+  viewport_w : Double
+  viewport_h : Double
+  container_w : Double
 }
 
 ///|
@@ -82,9 +86,9 @@ impl Hash for CacheKey with fn hash(self) {
   h = cache_key_mix(h, self.states)
   h = cache_key_mix(h, self.position)
   h = cache_key_mix(h, self.current_color)
-  h = cache_key_mix(h, self.viewport_w.reinterpret_as_uint())
-  h = cache_key_mix(h, self.viewport_h.reinterpret_as_uint())
-  h = cache_key_mix(h, self.container_w.reinterpret_as_uint())
+  h = cache_key_mix(h, self.viewport_w.round().to_int().reinterpret_as_uint())
+  h = cache_key_mix(h, self.viewport_h.round().to_int().reinterpret_as_uint())
+  h = cache_key_mix(h, self.container_w.round().to_int().reinterpret_as_uint())
   h = h ^ (h >> 16)
   h = h * 0x85EBCA6BU
   h = h ^ (h >> 13)
@@ -399,6 +403,47 @@ pub fn StyleEngine::tracked_states(
 }
 
 ///|
+/// Verified dependency-mask intersection: `true` iff some `TW_DEP_*` bit is
+/// set in both masks. Bit positions map ascending onto
+/// `@FabricKernel.style_mask_intersects` parameters `a0..b14`
+/// (DARK, WIDTH, HEIGHT, RTL, STATE, GROUP, POSITION, MOTION, THEME,
+/// CURRENT_COLOR, DATA, CONTAINER, PEER, SAFE_AREA, WINDOW_ACTIVE).
+fn dep_mask_intersects(deps : UInt32, other : UInt32) -> Bool {
+  @FabricKernel.style_mask_intersects(
+    (deps & @Tailwind.TW_DEP_DARK) != 0U,
+    (other & @Tailwind.TW_DEP_DARK) != 0U,
+    (deps & @Tailwind.TW_DEP_WIDTH) != 0U,
+    (other & @Tailwind.TW_DEP_WIDTH) != 0U,
+    (deps & @Tailwind.TW_DEP_HEIGHT) != 0U,
+    (other & @Tailwind.TW_DEP_HEIGHT) != 0U,
+    (deps & @Tailwind.TW_DEP_RTL) != 0U,
+    (other & @Tailwind.TW_DEP_RTL) != 0U,
+    (deps & @Tailwind.TW_DEP_STATE) != 0U,
+    (other & @Tailwind.TW_DEP_STATE) != 0U,
+    (deps & @Tailwind.TW_DEP_GROUP) != 0U,
+    (other & @Tailwind.TW_DEP_GROUP) != 0U,
+    (deps & @Tailwind.TW_DEP_POSITION) != 0U,
+    (other & @Tailwind.TW_DEP_POSITION) != 0U,
+    (deps & @Tailwind.TW_DEP_MOTION) != 0U,
+    (other & @Tailwind.TW_DEP_MOTION) != 0U,
+    (deps & @Tailwind.TW_DEP_THEME) != 0U,
+    (other & @Tailwind.TW_DEP_THEME) != 0U,
+    (deps & @Tailwind.TW_DEP_CURRENT_COLOR) != 0U,
+    (other & @Tailwind.TW_DEP_CURRENT_COLOR) != 0U,
+    (deps & @Tailwind.TW_DEP_DATA) != 0U,
+    (other & @Tailwind.TW_DEP_DATA) != 0U,
+    (deps & @Tailwind.TW_DEP_CONTAINER) != 0U,
+    (other & @Tailwind.TW_DEP_CONTAINER) != 0U,
+    (deps & @Tailwind.TW_DEP_PEER) != 0U,
+    (other & @Tailwind.TW_DEP_PEER) != 0U,
+    (deps & @Tailwind.TW_DEP_SAFE_AREA) != 0U,
+    (other & @Tailwind.TW_DEP_SAFE_AREA) != 0U,
+    (deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) != 0U,
+    (other & @Tailwind.TW_DEP_WINDOW_ACTIVE) != 0U,
+  )
+}
+
+///|
 /// Return `true` when `class_str` depends on any dynamic runtime context (pseudo-states, dark mode,
 /// viewport/container breakpoints, sibling position, group/peer, theme tokens, or `window-inactive:`).
 /// Static utility strings like `"flex items-center p-4"` return `false`.
@@ -410,7 +455,8 @@ pub fn StyleEngine::has_dynamic_deps(
     return false
   }
   let entry = self.parse_entry(class_str)
-  entry.has_window_inactive || (entry.compiled.deps & DYNAMIC_DEPS_MASK) != 0U
+  entry.has_window_inactive ||
+  dep_mask_intersects(entry.compiled.deps, DYNAMIC_DEPS_MASK)
 }
 
 ///|
@@ -431,7 +477,7 @@ pub fn StyleEngine::should_restyle(
     return true
   }
   let diff = prev_ctx.diff_deps(next_ctx)
-  (entry.compiled.deps & diff) != 0U
+  dep_mask_intersects(entry.compiled.deps, diff)
 }
 
 ///|

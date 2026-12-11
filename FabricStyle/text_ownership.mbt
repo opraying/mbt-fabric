@@ -44,51 +44,76 @@ pub const OWN_TEXT_MAX_LINES : Int32 = @Tailwind.OWN_TEXT_MAX_LINES
 pub const OWN_TEXT_DECORATION : Int32 = @Tailwind.OWN_TEXT_DECORATION
 
 ///|
+/// Action code for `@FabricKernel.style_own_bit_present`:
+/// `Override` = 1 (set), `Unset` = 2 (restore fallback), `Unchanged` = 0.
+fn[T] own_bit_action(p : PropOverride[T]) -> Int32 {
+  match p {
+    Override(_) => 1
+    Unset => 2
+    Unchanged => 0
+  }
+}
+
+///|
+/// Apply one ownership bit through the verified presence kernel, then
+/// materialize the resulting presence back into the `Int32` mask.
+fn own_bit_apply(
+  mask : Int32,
+  bit : Int32,
+  action : Int32,
+  fallback_mask : Int32,
+) -> Int32 {
+  let present = (mask & bit) != 0
+  let fallback_present = (fallback_mask & bit) != 0
+  if @FabricKernel.style_own_bit_present(present, action, fallback_present) {
+    mask | bit
+  } else {
+    mask & bit.lnot()
+  }
+}
+
+///|
 fn apply_patch_own_text_mask(
   mask : Int32,
   patch : StylePatch,
   fallback_mask : Int32,
 ) -> Int32 {
-  let mut m = mask
-  match patch.text_color {
-    Override(_) => m = m | OWN_TEXT_COLOR
-    Unset => m = (m & OWN_TEXT_COLOR.lnot()) | (fallback_mask & OWN_TEXT_COLOR)
-    Unchanged => ()
-  }
-  match patch.font_size {
-    Override(_) => m = m | OWN_TEXT_FONT_SIZE
-    Unset =>
-      m = (m & OWN_TEXT_FONT_SIZE.lnot()) | (fallback_mask & OWN_TEXT_FONT_SIZE)
-    Unchanged => ()
-  }
-  match patch.font_weight {
-    Override(_) => m = m | OWN_TEXT_FONT_WEIGHT
-    Unset =>
-      m = (m & OWN_TEXT_FONT_WEIGHT.lnot()) |
-        (fallback_mask & OWN_TEXT_FONT_WEIGHT)
-    Unchanged => ()
-  }
-  match patch.font_family {
-    Override(_) => m = m | OWN_TEXT_FONT_FAMILY
-    Unset =>
-      m = (m & OWN_TEXT_FONT_FAMILY.lnot()) |
-        (fallback_mask & OWN_TEXT_FONT_FAMILY)
-    Unchanged => ()
-  }
-  match patch.italic {
-    Override(_) => m = m | OWN_TEXT_ITALIC
-    Unset =>
-      m = (m & OWN_TEXT_ITALIC.lnot()) | (fallback_mask & OWN_TEXT_ITALIC)
-    Unchanged => ()
-  }
-  match patch.text_decoration {
-    Override(_) => m = m | OWN_TEXT_DECORATION
-    Unset =>
-      m = (m & OWN_TEXT_DECORATION.lnot()) |
-        (fallback_mask & OWN_TEXT_DECORATION)
-    Unchanged => ()
-  }
-  m
+  let m = own_bit_apply(
+    mask,
+    OWN_TEXT_COLOR,
+    own_bit_action(patch.text_color),
+    fallback_mask,
+  )
+  let m = own_bit_apply(
+    m,
+    OWN_TEXT_FONT_SIZE,
+    own_bit_action(patch.font_size),
+    fallback_mask,
+  )
+  let m = own_bit_apply(
+    m,
+    OWN_TEXT_FONT_WEIGHT,
+    own_bit_action(patch.font_weight),
+    fallback_mask,
+  )
+  let m = own_bit_apply(
+    m,
+    OWN_TEXT_FONT_FAMILY,
+    own_bit_action(patch.font_family),
+    fallback_mask,
+  )
+  let m = own_bit_apply(
+    m,
+    OWN_TEXT_ITALIC,
+    own_bit_action(patch.italic),
+    fallback_mask,
+  )
+  own_bit_apply(
+    m,
+    OWN_TEXT_DECORATION,
+    own_bit_action(patch.text_decoration),
+    fallback_mask,
+  )
 }
 
 ///|

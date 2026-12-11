@@ -280,19 +280,29 @@ fn finalize_resolved_style(
       _ => 0
     }
   }
-  let chrome_mode = match chrome_override {
-    Some(c) => c
-    None =>
-      if appearance_hint == 1 {
-        ChromeMode::Styled
-      } else if appearance_hint == 2 {
-        match default_chrome {
-          System(_) => default_chrome
-          Styled => ChromeMode::System(SystemChromeSpec::new(Button(Push)))
+  let (default_is_system, default_spec) = match default_chrome {
+    System(s) => (true, Some(s))
+    Styled => (false, None)
+  }
+  let (has_override, override_system, override_spec) = match chrome_override {
+    Some(System(s)) => (true, true, Some(s))
+    Some(Styled) => (true, false, None)
+    None => (false, false, None)
+  }
+  let chrome_decision = @FabricKernel.style_chrome_decision(
+    appearance_hint, default_is_system, has_override, override_system,
+  )
+  let chrome_mode = if chrome_decision == 1 {
+    match override_spec {
+      Some(s) => ChromeMode::System(s)
+      None =>
+        match default_spec {
+          Some(s) => ChromeMode::System(s)
+          None => ChromeMode::System(SystemChromeSpec::new(Button(Push)))
         }
-      } else {
-        default_chrome
-      }
+    }
+  } else {
+    ChromeMode::Styled
   }
   let resolved_height_px : Double? = match inline_patch {
     Some(ip) =>

@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/math",
   "moonbitlang/core/string",
   "opraying/colors/Colors",
+  "opraying/fabric/FabricKernel",
   "opraying/taffy/Taffy",
   "opraying/tailwind/Tailwind",
   "opraying/tailwind/TailwindMerge",

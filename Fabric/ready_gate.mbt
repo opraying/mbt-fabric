@@ -95,6 +95,30 @@ pub struct ReadyGateTracker {
 }
 
 ///|
+/// Map a `ReadyGatePhase` onto the proved kernel phase codes.
+fn ready_phase_code(phase : ReadyGatePhase) -> Int32 {
+  if phase == Pending {
+    @FabricKernel.RUNTIME_READY_PENDING
+  } else if phase == Ready {
+    @FabricKernel.RUNTIME_READY_READY
+  } else {
+    @FabricKernel.RUNTIME_READY_TIMED_OUT
+  }
+}
+
+///|
+/// Map a proved kernel phase code back onto `ReadyGatePhase`.
+fn ready_phase_from_code(code : Int32) -> ReadyGatePhase {
+  if code == @FabricKernel.RUNTIME_READY_READY {
+    Ready
+  } else if code == @FabricKernel.RUNTIME_READY_TIMED_OUT {
+    TimedOut
+  } else {
+    Pending
+  }
+}
+
+///|
 /// Construct an empty `ReadyGateTracker`.
 pub fn ReadyGateTracker::new() -> ReadyGateTracker {
   { entries: Map([]), }
@@ -123,8 +147,11 @@ pub fn ReadyGateTracker::register(
   timeout_ms~ : Double = DEFAULT_READY_GATE_TIMEOUT_MS,
 ) -> Bool {
   let eff_timeout = if timeout_ms < 0.0 { 0.0 } else { timeout_ms }
+  // Proved registration latch (`runtime_register_accepts`): only a
+  // previously absent gate is newly holding; re-registering any existing
+  // gate (pending or settled) is rejected and preserves its timer/state.
   match self.entries.get(id) {
-    Some(existing) => if existing.phase != Pending { return false }
+    Some(_) => return @FabricKernel.runtime_register_accepts(true)
     None => ()
   }
   self.entries.set(id, {
@@ -133,7 +160,7 @@ pub fn ReadyGateTracker::register(
     has_started: now_ms > 0.0,
     phase: Pending,
   })
-  true
+  @FabricKernel.runtime_register_accepts(false)
 }
 
 ///|
@@ -147,22 +174,25 @@ pub fn ReadyGateTracker::set_ready(
   now_ms~ : Double = 0.0,
 ) -> Bool? {
   match self.entries.get(id) {
-    Some(entry) =>
-      if ready {
-        if entry.phase != Ready {
-          entry.phase = Ready
-          Some(false)
-        } else {
-          None
-        }
-      } else if entry.phase != Pending {
-        entry.phase = Pending
+    Some(entry) => {
+      // Proved latch transition (`runtime_ready_step`): a visibility event
+      // fires only when holding/revealed actually flips, so signalling
+      // ready on an already revealed (Ready/TimedOut) gate is a no-op.
+      let step = @FabricKernel.runtime_ready_step(
+        ready_phase_code(entry.phase),
+        ready,
+      )
+      entry.phase = ready_phase_from_code(step.phase)
+      if step.visibility == 1 {
         entry.has_started = now_ms > 0.0
         entry.started_ms = now_ms
         Some(true)
+      } else if step.visibility == 2 {
+        Some(false)
       } else {
         None
       }
+    }
     None =>
       if !ready {
         ignore(self.register(id, now_ms~))

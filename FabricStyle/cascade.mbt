@@ -166,19 +166,19 @@ pub fn StyleEngine::resolve(
         0U
       },
       viewport_w: if (deps & @Tailwind.TW_DEP_WIDTH) != 0U {
-        inherited.viewport_w.round().to_int()
+        inherited.viewport_w
       } else {
-        0
+        0.0
       },
       viewport_h: if (deps & @Tailwind.TW_DEP_HEIGHT) != 0U {
-        inherited.viewport_h.round().to_int()
+        inherited.viewport_h
       } else {
-        0
+        0.0
       },
       container_w: if (deps & @Tailwind.TW_DEP_CONTAINER) != 0U {
-        inherited.container_w.round().to_int()
+        inherited.container_w
       } else {
-        0
+        0.0
       },
     }
     match self.resolved_cache.get(ck) {

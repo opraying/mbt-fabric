@@ -182,11 +182,16 @@ pub fn WorkMeter::bump(
   counter : WorkCounter,
   delta~ : Int64 = 1L,
 ) -> Unit {
-  if !self.enabled || delta <= 0L {
+  if !self.enabled {
     return
   }
   let idx = counter.index()
-  self.counters[idx] += delta
+  // Proved monotone bump (`runtime_counter_bump`): non-positive deltas
+  // are ignored, positive deltas add exactly.
+  self.counters[idx] = @FabricKernel.runtime_counter_bump(
+    self.counters[idx],
+    delta,
+  )
 }
 
 ///|

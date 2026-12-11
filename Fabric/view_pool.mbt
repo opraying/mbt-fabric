@@ -84,7 +84,7 @@ priv struct KindBucket {
 
 ///|
 fn KindBucket::new(max_cap : Int32) -> KindBucket {
-  let cap = if max_cap < 0 { 0 } else { max_cap }
+  let cap = @FabricKernel.runtime_clamp_cap_i32(max_cap)
   { buf: FixedArray::make(cap, 0), max_cap: cap, head: 0, len: 0, }
 }
 
@@ -173,7 +173,10 @@ fn KindBucket::push_back_lru_evict(
     }
     None => ()
   }
-  if self.len == self.max_cap {
+  // Proved capacity model (`runtime_pool_recycle`): a full bucket evicts
+  // its oldest entry and keeps its length; a non-full bucket grows by one.
+  let step = @FabricKernel.runtime_pool_recycle(self.len, self.max_cap, false)
+  if step.evicted == 1 {
     let evicted = self.buf[self.head]
     self.buf[self.head] = id
     let next_head = self.head + 1
@@ -188,7 +191,7 @@ fn KindBucket::push_back_lru_evict(
 
 ///|
 fn KindBucket::resize(self : KindBucket, new_max : Int32) -> Array[Int32] {
-  let cap = if new_max < 0 { 0 } else { new_max }
+  let cap = @FabricKernel.runtime_clamp_cap_i32(new_max)
   if cap == self.max_cap {
     return []
   }
@@ -241,7 +244,7 @@ pub fn ViewRecyclePool::new(
   max_per_kind~ : Int32 = DEFAULT_POOL_MAX_PER_KIND,
   policy~ : RecyclePolicy = Lifo,
 ) -> ViewRecyclePool {
-  let cap = if max_per_kind < 0 { 0 } else { max_per_kind }
+  let cap = @FabricKernel.runtime_clamp_cap_i32(max_per_kind)
   let buckets = FixedArray::makei(VIEW_KIND_BUCKET_COUNT, fn(_i) {
     KindBucket::new(cap)
   })

@@ -16,11 +16,7 @@ pub const BUDGET_120HZ_US : Int64 = 4000L
 
 ///|
 fn clamp_nonneg_i64(v : Int64) -> Int64 {
-  if v < 0L {
-    0L
-  } else {
-    v
-  }
+  @FabricKernel.runtime_clamp_nonneg_i64(v)
 }
 
 ///|

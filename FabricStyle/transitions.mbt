@@ -256,7 +256,24 @@ pub fn TransitionTracker::sync_target(
           existing.target_visuals.view.transform_ops ==
           target.view.transform_ops
         ) {
-        return existing.current_visuals
+        // Animatable target unchanged, but non-animatable fields of `target`
+        // may have moved: retarget the in-flight transition onto the new
+        // visuals (same `from_*` / elapsed) so `step` finishes at `target`.
+        let updated : NodeTransition = { ..existing, target_visuals: target, }
+        let (progress, done) = eval_transition_progress(
+          existing.elapsed_ms,
+          existing.delay_ms,
+          existing.duration_ms,
+          existing.spring,
+          existing.timing,
+        )
+        if done {
+          self.active.remove(node_id)
+          return target
+        }
+        let sampled = sample_visuals(updated, progress)
+        self.active[node_id] = { ..updated, current_visuals: sampled, }
+        return sampled
       }
       existing.current_visuals
     }
@@ -276,6 +293,11 @@ pub fn TransitionTracker::sync_target(
   let transform_changed = anim_transform &&
     start_vis.view.transform != target.view.transform
   if !colors_changed && !opacity_changed && !transform_changed {
+    // Already at the target on every animatable channel: retire any
+    // in-flight entry so a later `step` cannot resurrect its stale target.
+    if !self.active.is_empty() {
+      self.active.remove(node_id)
+    }
     return target
   }
   let tr : NodeTransition = {
