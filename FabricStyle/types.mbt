@@ -397,6 +397,8 @@ pub(all) struct NodeVisuals {
   transition_property : String?
   /// CSS timing function from `ease-*` (`linear`, `cubic-bezier(...)`); `None` uses the engine default.
   transition_timing : String?
+  /// Resolved Tailwind CSS `animation` value (`animate-spin`, `animate-pulse`, `animate-bounce`, `animate-ping`, `animate-none`).
+  animation : String?
   /// Explicit opt-in for layout `frame` transitions (`transition-layout`); `transition-all` remains visual-only.
   transition_layout : Bool
   uses_intrinsic_measure : Bool
@@ -414,6 +416,7 @@ pub fn NodeVisuals::default() -> NodeVisuals {
     transition: None,
     transition_property: None,
     transition_timing: None,
+    animation: None,
     transition_layout: false,
     uses_intrinsic_measure: false,
   }

@@ -407,6 +407,7 @@ fn finalize_resolved_style(
     transition: resolved.transition,
     transition_property: resolved.transition_property,
     transition_timing: resolved.transition_timing,
+    animation: resolved.animation,
     transition_layout,
     uses_intrinsic_measure,
   }

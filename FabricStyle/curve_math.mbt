@@ -1,8 +1,12 @@
 ///|
-/// Closed-form curve math for `TransitionTracker`: damped harmonic springs in
-/// all three damping regimes and CSS `cubic-bezier()` timing functions.
-/// Mirrors `opraying/motion` `core` (`Spring::motion`); kept local until the
-/// shared pure curve layer lands.
+/// Closed-form curve math for the non-compositor `TransitionTracker` fallback:
+/// damped harmonic springs in all three damping regimes and CSS `cubic-bezier()`
+/// timing functions.
+///
+/// Exact mathematical parity with `@MotionCore.Spring::motion` and
+/// `@MotionCore.solve_x` in `opraying/motion` (kept FFI-free in `mbt-fabric`
+/// because `mbt-fabric` is strict Ring-0 `native+js`). Bypassed whenever a
+/// compositor `HostMotionOps` backend is attached.
 
 ///|
 /// Normalized progress (`0.0` at rest start, settling at `1.0`, may overshoot)

@@ -252,6 +252,7 @@ pub(all) struct NodeVisuals {
   transition : @TailwindTokens.TransitionSpec?
   transition_property : String?
   transition_timing : String?
+  animation : String?
   transition_layout : Bool
   uses_intrinsic_measure : Bool
 }
@@ -701,6 +702,7 @@ pub(all) struct VisualPatch {
   placeholder_color : PatchVal[@TailwindTokens.RgbaColor?]
   text_transform : PatchVal[Int32]
   text_shadows : PatchVal[Array[TextShadow]]
+  animation : PatchVal[String?]
   system : PatchVal[SystemWidgetVisuals?]
 }
 pub fn VisualPatch::affects_layout(Self) -> Bool

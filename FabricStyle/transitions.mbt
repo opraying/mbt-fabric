@@ -1,5 +1,6 @@
 ///|
-/// Per-node CSS `transition-*` & harmonic spring interpolation tracker (`TransitionTracker`).
+/// Non-compositor fallback CSS `transition-*` & harmonic spring interpolation tracker (`TransitionTracker`).
+/// Bypassed completely when a compositor `HostMotionOps` (`opraying/motion`) backend is attached.
 /// Interpolates `background`, `text_color`, `border_color`, `opacity`, and `transform` smoothly
 /// across display frames from current in-flight values without snapping on mid-flight retargets.
 

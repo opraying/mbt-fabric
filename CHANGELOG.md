@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.5.24
+
+- Wire Tailwind v4 `animate-spin` / `animate-pulse` / `animate-bounce` / `animate-ping` / `animate-none` into `NodeVisuals.animation` and visual-only `VisualPatch.animation`.
+- Document `TransitionTracker` and `curve_math.mbt` explicitly as the non-compositor fallback boundary.
+
 ## 0.5.22
 
 - Add `WorkMeter`, `WorkCursor`, `WorkCounter`, and `WorkSnapshot` (`Fabric/work_meter.mbt`) with zero-allocation monotone counters, re-entry-safe segment nesting, injectable test clock, and zero-overhead disabled mode.
