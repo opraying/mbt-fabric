@@ -25,7 +25,8 @@ priv struct ParsedClassEntry {
 /// the remaining fields are every other input `finalize_resolved_style` reads on
 /// that path.
 priv struct FinalMemo {
-  src : @Tailwind.ResolvedStyle
+  design_version : Int32
+  position : UInt32
   inherited : InheritedContext
   states : UInt32
   default_chrome : ChromeMode
@@ -132,6 +133,8 @@ pub struct StyleEngine {
   /// `to_owned` copy. Entries are verified by content before use and the table
   /// is cleared together with `parsed_cache`.
   priv parse_slots : FixedArray[ParsedClassEntry?]
+  priv empty_entry : ParsedClassEntry
+  priv mut design_version : Int32
   /// Memoized `design.cache_key()` string (by identity) and its hash.
   priv mut design_key_str : String
   priv mut design_key_hash : Int32
@@ -140,18 +143,38 @@ pub struct StyleEngine {
 }
 
 ///|
+fn make_empty_parsed_entry() -> ParsedClassEntry {
+  {
+    key: "",
+    key_hash: "".hash(),
+    compiled: @Tailwind.CompiledClassList::empty(),
+    appearance_hint: 0,
+    has_window_inactive: false,
+    has_transition_layout: false,
+    tab_index: None,
+    final_memo: [],
+    final_memo_next: 0,
+  }
+}
+
+///|
 /// Create a new `StyleEngine` initialized with `design` (defaults to `@TailwindTokens.default_design_system()`).
 pub fn StyleEngine::new(
   design? : @TailwindTokens.DesignSystemSpec,
 ) -> StyleEngine {
   let ds = design.unwrap_or(@TailwindTokens.default_design_system())
+  let empty_entry = make_empty_parsed_entry()
+  let parsed_cache : Map[String, ParsedClassEntry] = Map([])
+  parsed_cache[""] = empty_entry
   {
     compiler: @Tailwind.TailwindCompiler::new(design=ds),
     design: ds,
-    parsed_cache: Map([]),
+    parsed_cache,
     resolved_cache: Map([]),
     static_style_cache: Map([]),
     parse_slots: FixedArray::make(parse_slot_count, None),
+    empty_entry,
+    design_version: 0,
     design_key_str: "",
     design_key_hash: 0,
     cache_hits: 0L,
@@ -177,8 +200,12 @@ pub fn StyleEngine::set_design(
     return
   }
   self.design = design
+  self.design_version += 1
   self.compiler.set_design(design)
   self.parsed_cache.clear()
+  self.empty_entry.final_memo.clear()
+  self.empty_entry.final_memo_next = 0
+  self.parsed_cache[""] = self.empty_entry
   self.parse_slots.fill(None)
   self.resolved_cache.clear()
   self.static_style_cache.clear()
@@ -201,6 +228,9 @@ fn StyleEngine::parse_entry(
   self : StyleEngine,
   class_str : StringView,
 ) -> ParsedClassEntry {
+  if class_str.is_empty() {
+    return self.empty_entry
+  }
   let slot = parse_slot_index(class_str)
   match self.parse_slots[slot] {
     Some(e) if view_equals_key(class_str, e.key) => return e
@@ -268,41 +298,59 @@ fn StyleEngine::parse_entry_owned(
     Some(e) => return e
     None => ()
   }
-  let norm_buf = StringBuilder()
-  let mut has_tok = false
   let mut has_transition_layout = false
   let mut appearance_hint = 0
   let mut tab_index : Int32? = None
-  for raw_tok in class_str.split(" ") {
-    let tok = raw_tok.trim()
-    if tok.is_empty() {
-      continue
+  let needs_norm = key.contains("appearance-") ||
+    key.contains("transition-layout") ||
+    key.contains("tabindex-") ||
+    key.contains("tab-index-") ||
+    key.contains("pointer-events-") ||
+    key.contains("cursor-") ||
+    key.contains("touch-[")
+  let compiled = if !needs_norm {
+    if key.trim().is_empty() {
+      @Tailwind.CompiledClassList::empty()
+    } else {
+      self.compiler.compile(key)
     }
-    if tok == "appearance-none" {
-      appearance_hint = 1
-    } else if tok == "appearance-auto" {
-      appearance_hint = 2
-    } else if tok == "transition-layout" {
-      has_transition_layout = true
-      continue
-    }
-    match parse_tab_index_utility(tok) {
-      Some(ti) => {
-        tab_index = Some(ti)
+  } else {
+    let norm_buf = StringBuilder()
+    let mut has_tok = false
+    for raw_tok in class_str.split(" ") {
+      let tok = raw_tok.trim()
+      if tok.is_empty() {
         continue
       }
-      None => ()
+      if tok == "appearance-none" {
+        appearance_hint = 1
+      } else if tok == "appearance-auto" {
+        appearance_hint = 2
+      } else if tok == "transition-layout" {
+        has_transition_layout = true
+        continue
+      }
+      match parse_tab_index_utility(tok) {
+        Some(ti) => {
+          tab_index = Some(ti)
+          continue
+        }
+        None => ()
+      }
+      if has_tok {
+        norm_buf.write_char(' ')
+      }
+      match normalize_interactivity_token_opt(tok) {
+        Some(norm) => norm_buf.write_string(norm)
+        None => norm_buf.write_stringview(tok)
+      }
+      has_tok = true
     }
     if has_tok {
-      norm_buf.write_char(' ')
+      self.compiler.compile(norm_buf.to_string())
+    } else {
+      @Tailwind.CompiledClassList::empty()
     }
-    norm_buf.write_string(normalize_interactivity_token(tok))
-    has_tok = true
-  }
-  let compiled = if has_tok {
-    self.compiler.compile(norm_buf.to_string())
-  } else {
-    @Tailwind.CompiledClassList::empty()
   }
   let has_window_inactive = (compiled.deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) !=
     0U
@@ -319,6 +367,7 @@ fn StyleEngine::parse_entry_owned(
   }
   if self.parsed_cache.length() >= 4096 {
     self.parsed_cache.clear()
+    self.parsed_cache[""] = self.empty_entry
     self.parse_slots.fill(None)
   }
   self.parsed_cache[key] = entry

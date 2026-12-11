@@ -115,7 +115,12 @@ fn spaces_to_underscores(s : StringView) -> String {
 /// bounding-box`, `pointer-events-[...]`, extended `cursor-*` / `cursor-[...]`,
 /// `touch-[...]`) into arbitrary `[prop:val]` syntax so `TailwindCompiler` tracks
 /// all variant conditions (`hover:`, `focus:`, `md:`, `!`) and cascade rank natively.
-fn normalize_interactivity_token(tok : StringView) -> String {
+fn normalize_interactivity_token_opt(tok : StringView) -> String? {
+  if !tok.contains("pointer-events-") &&
+    !tok.contains("cursor-") &&
+    !tok.contains("touch-[") {
+    return None
+  }
   let last_colon = find_last_top_level_colon(tok)
   let (variant_prefix, bare_with_imp) = if last_colon >= 0 {
     (tok[:last_colon + 1], tok[last_colon + 1:])
@@ -142,7 +147,9 @@ fn normalize_interactivity_token(tok : StringView) -> String {
   match bare.strip_prefix("pointer-events-") {
     Some(rest) => {
       if rest == "box-only" || rest == "box-none" || rest == "bounding-box" {
-        return "\{variant_prefix}\{imp_pre}[pointer-events:\{rest}]\{imp_post}"
+        return Some(
+          "\{variant_prefix}\{imp_pre}[pointer-events:\{rest}]\{imp_post}",
+        )
       }
       match rest.strip_prefix("[") {
         Some(after_l) =>
@@ -150,13 +157,15 @@ fn normalize_interactivity_token(tok : StringView) -> String {
             Some(inner) =>
               if PointerEventsMode::parse(inner) is Some(_) {
                 let clean = inner.trim()
-                return "\{variant_prefix}\{imp_pre}[pointer-events:\{clean}]\{imp_post}"
+                return Some(
+                  "\{variant_prefix}\{imp_pre}[pointer-events:\{clean}]\{imp_post}",
+                )
               }
             None => ()
           }
         None => ()
       }
-      return tok.to_owned()
+      return None
     }
     None => ()
   }
@@ -169,7 +178,7 @@ fn normalize_interactivity_token(tok : StringView) -> String {
         rest == "ns-resize" ||
         rest == "nesw-resize" ||
         rest == "nwse-resize" {
-        return "\{variant_prefix}\{imp_pre}[cursor:\{rest}]\{imp_post}"
+        return Some("\{variant_prefix}\{imp_pre}[cursor:\{rest}]\{imp_post}")
       }
       match rest.strip_prefix("[") {
         Some(after_l) =>
@@ -177,14 +186,16 @@ fn normalize_interactivity_token(tok : StringView) -> String {
             Some(inner) =>
               match CursorMode::parse(inner) {
                 Some(cm) =>
-                  return "\{variant_prefix}\{imp_pre}[cursor:\{cm.to_css()}]\{imp_post}"
+                  return Some(
+                    "\{variant_prefix}\{imp_pre}[cursor:\{cm.to_css()}]\{imp_post}",
+                  )
                 None => ()
               }
             None => ()
           }
         None => ()
       }
-      return tok.to_owned()
+      return None
     }
     None => ()
   }
@@ -195,7 +206,9 @@ fn normalize_interactivity_token(tok : StringView) -> String {
           match TouchActionSpec::parse(inner) {
             Some(ta) if ta.is_specified() => {
               let encoded = spaces_to_underscores(ta.to_css())
-              return "\{variant_prefix}\{imp_pre}[touch-action:\{encoded}]\{imp_post}"
+              return Some(
+                "\{variant_prefix}\{imp_pre}[touch-action:\{encoded}]\{imp_post}",
+              )
             }
             _ => ()
           }
@@ -203,7 +216,7 @@ fn normalize_interactivity_token(tok : StringView) -> String {
       }
     None => ()
   }
-  tok.to_owned()
+  None
 }
 
 ///|

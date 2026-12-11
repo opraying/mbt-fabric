@@ -217,18 +217,24 @@ pub fn TransitionTracker::sync_target(
   reduce_motion~ : Bool = false,
 ) -> NodeVisuals {
   if reduce_motion {
-    self.active.remove(node_id)
+    if !self.active.is_empty() {
+      self.active.remove(node_id)
+    }
     return target
   }
   guard target.transition is Some(spec) else {
-    self.active.remove(node_id)
+    if !self.active.is_empty() {
+      self.active.remove(node_id)
+    }
     return target
   }
   let (anim_colors, anim_opacity, anim_transform) = transition_property_flags(
     target.transition_property,
   )
   if !anim_colors && !anim_opacity && !anim_transform {
-    self.active.remove(node_id)
+    if !self.active.is_empty() {
+      self.active.remove(node_id)
+    }
     return target
   }
   let start_vis : NodeVisuals = match self.active.get(node_id) {

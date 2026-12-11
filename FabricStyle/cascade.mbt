@@ -76,8 +76,7 @@ pub fn StyleEngine::resolve(
     group_states is None &&
     peer_states is None &&
     data_attrs is None &&
-    aria_attrs is None &&
-    !class_str.is_empty()
+    aria_attrs is None
   let mut deps = user_entry.compiled.deps
   match base_entry {
     Some(be) => deps = deps | be.compiled.deps
@@ -104,6 +103,44 @@ pub fn StyleEngine::resolve(
       None => ()
     }
   }
+  let corner_curve = self.design.tokens.corner_curve
+  let eff_pos = if (deps & @Tailwind.TW_DEP_POSITION) != 0U {
+    position
+  } else {
+    0U
+  }
+  // Patch-free cached path: check `final_memo` BEFORE `CacheKey` / `resolved_cache.get`
+  // so warm non-default-context resolves skip CacheKey construction and hashing entirely.
+  let memo_ok = can_use_cache &&
+    base_patch is None &&
+    inline_patch is None &&
+    state_patches.is_empty() &&
+    chrome_override is None &&
+    parent_space_x is None &&
+    parent_space_y is None &&
+    inherited.custom_props.is_empty()
+  if memo_ok {
+    let dv = self.design_version
+    for m in user_entry.final_memo {
+      if m.design_version == dv &&
+        m.states == states &&
+        m.position == eff_pos &&
+        m.default_row == default_row &&
+        m.default_chrome == default_chrome &&
+        m.corner_curve == corner_curve &&
+        inherited_equal(m.inherited, inherited) {
+        self.cache_hits += 1L
+        let out = m.out
+        if is_static_shareable {
+          if self.static_style_cache.length() >= 4096 {
+            self.static_style_cache.clear()
+          }
+          self.static_style_cache[class_key] = out
+        }
+        return out
+      }
+    }
+  }
   let (resolved, class_props, interactivity) = if can_use_cache {
     let design_key = self.design_key()
     let ck : CacheKey = {
@@ -122,11 +159,7 @@ pub fn StyleEngine::resolve(
       } else {
         0U
       },
-      position: if (deps & @Tailwind.TW_DEP_POSITION) != 0U {
-        position
-      } else {
-        0U
-      },
+      position: eff_pos,
       current_color: if (deps & @Tailwind.TW_DEP_CURRENT_COLOR) != 0U {
         inherited.text_color.to_u32()
       } else {
@@ -195,37 +228,6 @@ pub fn StyleEngine::resolve(
     )
     (rs, cp, inter)
   }
-  let corner_curve = self.design.tokens.corner_curve
-  // Patch-free cached path: every input of `finalize_resolved_style` is either
-  // the resolved-cache tuple (compared by identity) or a small value compared
-  // below, so an equal call reuses the finished `ResolvedNodeStyle`.
-  let memo_ok = can_use_cache &&
-    base_patch is None &&
-    inline_patch is None &&
-    state_patches.is_empty() &&
-    chrome_override is None &&
-    parent_space_x is None &&
-    parent_space_y is None &&
-    inherited.custom_props.is_empty()
-  if memo_ok {
-    for m in user_entry.final_memo {
-      if physical_equal(m.src, resolved) &&
-        m.states == states &&
-        m.default_row == default_row &&
-        m.default_chrome == default_chrome &&
-        m.corner_curve == corner_curve &&
-        inherited_equal(m.inherited, inherited) {
-        let out = m.out
-        if is_static_shareable {
-          if self.static_style_cache.length() >= 4096 {
-            self.static_style_cache.clear()
-          }
-          self.static_style_cache[class_key] = out
-        }
-        return out
-      }
-    }
-  }
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
   let out = finalize_resolved_style(
     self.design,
@@ -251,7 +253,8 @@ pub fn StyleEngine::resolve(
   )
   if memo_ok {
     let m : FinalMemo = {
-      src: resolved,
+      design_version: self.design_version,
+      position: eff_pos,
       inherited,
       states,
       default_chrome,
