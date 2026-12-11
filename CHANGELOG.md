@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.5.25
+
+- Add Ring-0 `FabricKernel` formal proofs (29 goals, 0 axioms) and fix 5 runtime/style bugs.
+- Align `opraying/taffy@0.3.15` and `opraying/tailwind@0.5.12`.
+
 ## 0.5.24
 
 - Wire Tailwind v4 `animate-spin` / `animate-pulse` / `animate-bounce` / `animate-ping` / `animate-none` into `NodeVisuals.animation` and visual-only `VisualPatch.animation`.
