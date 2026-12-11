@@ -145,6 +145,8 @@ pub fn estimate_char_advance(Char, Double, Int32) -> Double
 
 pub fn estimate_text_box(String, Double, Int32, Double, Double, Int32) -> (Double, Double)
 
+pub fn[K : Eq] evaluate_list_sight(ArrayView[SightItem[K]], Double, Double, foot_key? : K?, whole_tolerance? : Double) -> ListSight[K]
+
 pub fn gesture_phase_is_end(Int32) -> Bool
 
 pub fn inv_transform_local_pt(Double, Double, Rect, Transform2D) -> (Double, Double)?
@@ -572,6 +574,37 @@ pub(all) struct FocusNodeRecord {
   mut is_text_input : Bool
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameBudgetReport {
+  steps_executed : Int32
+  completed_count : Int32
+  superseded_count : Int32
+  cancelled_count : Int32
+  gone_count : Int32
+  over_limit_count : Int32
+  starved_promoted : Int32
+  starved_remaining : Int32
+  elapsed_ms : Double
+  budget_exhausted : Bool
+}
+
+pub struct FrameBudgetScheduler {
+  // private fields
+}
+pub fn FrameBudgetScheduler::active_count(Self) -> Int32
+pub fn FrameBudgetScheduler::cancel(Self, PrepHandle) -> Bool
+pub fn[T] FrameBudgetScheduler::enqueue(Self, priority? : Int32, generation? : Int64, current_generation? : () -> Int64, owner_alive? : () -> Bool, max_steps? : Int32, step~ : () -> PrepStep[T], on_ready~ : (T) -> Unit, on_end? : (PrepEnd) -> Unit) -> PrepHandle
+pub fn FrameBudgetScheduler::new(default_budget_ms? : Double, clock? : () -> Double) -> Self
+pub fn FrameBudgetScheduler::run_frame(Self, budget_ms? : Double) -> FrameBudgetReport
+pub fn FrameBudgetScheduler::starved_count(Self) -> Int32
+pub fn FrameBudgetScheduler::total_cancelled(Self) -> Int64
+pub fn FrameBudgetScheduler::total_completed(Self) -> Int64
+pub fn FrameBudgetScheduler::total_gone(Self) -> Int64
+pub fn FrameBudgetScheduler::total_over_limit(Self) -> Int64
+pub fn FrameBudgetScheduler::total_starved_promoted(Self) -> Int64
+pub fn FrameBudgetScheduler::total_steps(Self) -> Int64
+pub fn FrameBudgetScheduler::total_superseded(Self) -> Int64
+
 pub struct FrameCommitQueue {
   // private fields
 }
@@ -988,6 +1021,28 @@ pub fn[K : Eq + Hash] ListFlipTracker::reconcile_keys(Self[K], ArrayView[K], Arr
 pub fn[K] ListFlipTracker::reset_count(Self[K]) -> Int32
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ListSight[K] {
+  first : K?
+  last : K?
+  whole : Array[K]
+  at_foot : Bool
+  foot_whole : Bool
+}
+pub fn[K] ListSight::empty() -> Self[K]
+
+pub struct ListSightTracker[K] {
+  // private fields
+}
+pub fn[K : Eq] ListSightTracker::commit_settled(Self[K], ArrayView[SightItem[K]], Double, Double, foot_key? : K?, whole_tolerance? : Double) -> (ListSight[K], Bool)
+pub fn[K : Eq] ListSightTracker::compute_live(Self[K], ArrayView[SightItem[K]], Double, Double, foot_key? : K?, whole_tolerance? : Double) -> ListSight[K]
+pub fn[K] ListSightTracker::last_live(Self[K]) -> ListSight[K]?
+pub fn[K] ListSightTracker::last_settled(Self[K]) -> ListSight[K]?
+pub fn[K] ListSightTracker::live_count(Self[K]) -> Int32
+pub fn[K] ListSightTracker::new() -> Self[K]
+pub fn[K] ListSightTracker::reset(Self[K]) -> Unit
+pub fn[K] ListSightTracker::settled_count(Self[K]) -> Int32
+
+#derive(Eq, @debug.Debug)
 pub(all) struct MeasuredResult {
   key : String
   width : Double
@@ -1159,6 +1214,25 @@ pub(all) struct PluginFrameContext {
 pub fn PluginFrameContext::new(now_ms? : Double, dt_ms? : Double, window_active? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PrepEnd {
+  Superseded
+  Cancelled
+  Gone
+  OverLimit
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PrepHandle {
+  task_id : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrepStep[T] {
+  More
+  Ready(T)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum ReadyGatePhase {
   Pending
   Ready
@@ -1298,6 +1372,16 @@ pub(all) struct SelectionCorner {
 pub(all) struct SelectionPolygon {
   corners : Array[SelectionCorner]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SightItem[K] {
+  key : K
+  start : Double
+  end : Double
+  is_ready : Bool
+  is_entering : Bool
+}
+pub fn[K] SightItem::new(K, Double, Double, is_ready? : Bool, is_entering? : Bool) -> Self[K]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SplitResult {
@@ -1542,6 +1626,7 @@ pub fn VirtualListState::add_slot(Self, Int32, Int32) -> Unit
 pub fn VirtualListState::anchor_at(Self, Double) -> (Int32, Double)?
 pub fn VirtualListState::append_items(Self, Int32) -> Unit
 pub fn VirtualListState::bound_items(Self) -> Array[(Int32, Int32, Int32)]
+pub fn[K] VirtualListState::build_sight_items(Self, ArrayView[K], Double, Double, is_ready? : (Int32, K) -> Bool, is_entering? : (Int32, K) -> Bool, overscan? : Double) -> Array[SightItem[K]]
 pub fn[K : Eq + Hash] VirtualListState::classify_flip_quiet(Self, ArrayView[K], ArrayView[K], VisibleSpan, Double, Double, overscan? : Double, mutated_keys? : ArrayView[K]) -> FlipQuietKind
 pub fn VirtualListState::compute_sticky_ranges(Self, Double) -> Array[StickyRange]
 pub fn VirtualListState::content_len(Self) -> Double
@@ -1556,6 +1641,7 @@ pub fn VirtualListState::items_in(Self, Double, Double) -> (Int32, Int32)?
 pub fn VirtualListState::measure_item(Self, Int32, Double, current_offset? : Double, viewport_extent? : Double) -> Double
 pub fn VirtualListState::measured_item_size(Self, Int32) -> Double?
 pub fn VirtualListState::new(Int32, count? : Int32, estimated_size? : Double, gap? : Double, padding_start? : Double, padding_end? : Double, horizontal? : Bool, follow_end_threshold? : Double?, sticky_indices? : Array[Int32], grid? : GridGeometry?) -> Self
+pub fn VirtualListState::reset_item_size(Self, Int32) -> Double
 pub fn VirtualListState::restore_anchor(Self, Int32, Double, viewport_extent? : Double) -> Double
 pub fn VirtualListState::scroll_offset_for_index(Self, Int32, Double, align? : VirtualAlign, current_offset? : Double, view_offset? : Double) -> Double
 pub fn VirtualListState::set_count(Self, Int32) -> Unit

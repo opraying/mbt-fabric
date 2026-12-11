@@ -367,6 +367,27 @@ pub fn VirtualListState::measured_item_size(
 }
 
 ///|
+fn VirtualListState::update_size_entry(
+  self : VirtualListState,
+  index : Int32,
+  stored_extent : Double,
+) -> Double {
+  self.ensure_fenwick()
+  let fw = self.fenwick
+  let cols = fw.cols
+  let row = index / cols
+  let old_row_ext = fw.row_extents[row]
+  self.sizes[index] = stored_extent
+  let new_row_ext = self.compute_row_extent(row, cols, fw.cell_h)
+  let delta = new_row_ext - old_row_ext
+  if delta != 0.0 {
+    fw.row_extents[row] = new_row_ext
+    fw.row_fenwick.add(row, delta)
+  }
+  delta
+}
+
+///|
 /// Record a measured extent for `index` with an O(log N) in-place
 /// `@TaffyVirtual.Fenwick::add` update. Returns the resulting row-extent delta.
 pub fn VirtualListState::set_item_size(
@@ -377,19 +398,20 @@ pub fn VirtualListState::set_item_size(
   if index < 0 || index >= self.count || actual_extent <= 0.0 {
     return 0.0
   }
-  self.ensure_fenwick()
-  let fw = self.fenwick
-  let cols = fw.cols
-  let row = index / cols
-  let old_row_ext = fw.row_extents[row]
-  self.sizes[index] = actual_extent
-  let new_row_ext = self.compute_row_extent(row, cols, fw.cell_h)
-  let delta = new_row_ext - old_row_ext
-  if delta != 0.0 {
-    fw.row_extents[row] = new_row_ext
-    fw.row_fenwick.add(row, delta)
+  self.update_size_entry(index, actual_extent)
+}
+
+///|
+/// Clear any measured extent for `index` back to `estimated_size` and update
+/// `@TaffyVirtual.Fenwick` in O(log N). Returns the resulting row-extent delta.
+pub fn VirtualListState::reset_item_size(
+  self : VirtualListState,
+  index : Int32,
+) -> Double {
+  if index < 0 || index >= self.count {
+    return 0.0
   }
-  delta
+  self.update_size_entry(index, -1.0)
 }
 
 ///|

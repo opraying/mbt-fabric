@@ -17,10 +17,8 @@ test "extreme load: 5000-node warm resolve" {
   let engine = StyleEngine::new()
   let inh = InheritedContext::default()
   let classes = [
-    "flex-row items-center justify-between px-3 py-2 bg-surface rounded-md",
-    "text-sm font-medium text-foreground",
-    "text-xs text-muted",
-    "px-2 py-1 rounded bg-primary text-primary-foreground",
+    "flex-row items-center justify-between px-3 py-2 bg-surface rounded-md", "text-sm font-medium text-foreground",
+    "text-xs text-muted", "px-2 py-1 rounded bg-primary text-primary-foreground",
     "w-4 h-4 rounded-full bg-accent",
   ]
   for i = 0; i < 5000; i = i + 1 {
