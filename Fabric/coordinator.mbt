@@ -34,6 +34,9 @@ pub struct FabricCoordinator[D] {
   priv node_opacities : Map[Int32, Double]
   priv last_layout_emitted : Map[Int32, (Rect, Transform2D, Double)]
   priv retiring_nodes : Map[Int32, Bool]
+  priv mut frame_mutations : Int32
+  priv mut last_frame_quiet : Bool
+  priv mut work_meter : WorkMeter?
 }
 
 ///|
@@ -70,6 +73,9 @@ pub fn[D] FabricCoordinator::new(
     node_opacities: Map([]),
     last_layout_emitted: Map([]),
     retiring_nodes: Map([]),
+    frame_mutations: 0,
+    last_frame_quiet: true,
+    work_meter: None,
   }
 }
 
@@ -99,6 +105,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::create_node(
 ) -> Unit {
   self.node_kinds.set(id, kind)
   self.elements.register_node(id, 0, kind)
+  self.frame_mutations += 1
   self.driver.create_node(id, kind)
 }
 
@@ -114,6 +121,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::create_or_reuse_node(
 ) -> Bool {
   self.node_kinds.set(id, kind)
   self.elements.register_node(id, 0, kind)
+  self.frame_mutations += 1
   if self.driver.reuse_recycled_node(id, kind) {
     true
   } else {
@@ -136,6 +144,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(
   }
   self.node_parents.set(child, parent)
   self.elements.set_node_parent(child, parent)
+  self.frame_mutations += 1
   self.driver.mount_node(parent, child, before)
   self.nav.on_inserted(parent, child, kind, self.driver)
   self.sync_sub_layout_commits()
@@ -158,6 +167,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::remove_node(
   )
   self.node_parents.remove(id)
   self.last_layout_emitted.remove(id)
+  self.frame_mutations += 1
   if !deferred {
     self.driver.unmount_node(id, false)
   }
@@ -200,6 +210,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(
     self.driver,
   )
   self.detach_node_state(id)
+  self.frame_mutations += 1
   if !deferred {
     self.driver.unmount_node(id, true)
   }
@@ -221,6 +232,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(
   let kind = self.node_kinds.get(id).unwrap_or(View)
   let deferred = self.nav.on_removing(id, true, false, false, self.driver)
   self.detach_node_state(id)
+  self.frame_mutations += 1
   if deferred {
     return false
   }
@@ -256,6 +268,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_transform(
   self.node_transforms.set(id, transform)
   self.node_opacities.set(id, op)
   self.last_layout_emitted.set(id, (frame, transform, op))
+  self.frame_mutations += 1
   self.driver.apply_layout_and_transform(id, frame, transform, op)
 }
 
@@ -327,6 +340,9 @@ pub fn[D : ToolkitDriver] FabricCoordinator::patch_props(
     Some(ta) => self.scrolls.set_touch_action(id, ta)
     None => ()
   }
+  if !patch.is_empty() {
+    self.frame_mutations += 1
+  }
   self.driver.patch_node_props(id, patch)
 }
 
@@ -391,6 +407,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::open_overlay(
   entry : OverlayEntry,
 ) -> Unit {
   self.last_layout_emitted.remove(entry.id)
+  self.frame_mutations += 1
   self.nav.open_overlay(entry, self.driver)
   self.sync_overlay_focus_trap()
 }
@@ -404,6 +421,9 @@ pub fn[D : ToolkitDriver] FabricCoordinator::close_overlay(
 ) -> Bool {
   self.last_layout_emitted.remove(id)
   let closed = self.nav.dismiss_overlay(id, reason, self.driver)
+  if closed {
+    self.frame_mutations += 1
+  }
   self.sync_overlay_focus_trap()
   closed
 }
@@ -495,6 +515,18 @@ pub fn[D : ToolkitDriver] FabricCoordinator::step_display_frame(
   self.flush_sub_events()
   let emitted_events = self.guest_events.length() - before_len
 
+  let quiet = !scrolls_active &&
+    !nav_active &&
+    ax_updates == 0 &&
+    emitted_events == 0 &&
+    self.frame_mutations == 0
+  self.last_frame_quiet = quiet
+  self.frame_mutations = 0
+  match self.work_meter {
+    Some(m) => if quiet { m.record_quiet_frame() }
+    None => ()
+  }
+
   { scrolls_active, nav_active, ax_updates, wants_next_frame, emitted_events, }
 }
 
@@ -563,4 +595,6 @@ pub fn[D] FabricCoordinator::reset_for_reload(
   self.has_app_back_handler = false
   self.frame_seq = 0
   self.last_input_config = None
+  self.frame_mutations = 0
+  self.last_frame_quiet = true
 }

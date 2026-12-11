@@ -47,6 +47,8 @@ pub const MAX_FRAME_PHASE_DEPTH : Int32 = 16
 
 pub const MAX_LEARNED_WIDTHS : Int32 = 3
 
+pub const MAX_WORK_SEG_DEPTH : Int32 = 16
+
 pub const NAV_FADE_MS : Double = 200.0
 
 pub const NAV_LEAVE_MS : Double = 200.0
@@ -101,6 +103,8 @@ pub const SCROLL_INDICATOR_HOLD_MS : Double = 700.0
 
 pub const SCROLL_WHEEL_IDLE_MS : Double = 150.0
 
+pub const WORK_COUNTER_COUNT : Int32 = 9
+
 pub fn ax_role_is_checkable(AxRole) -> Bool
 
 pub fn ax_role_is_range(AxRole) -> Bool
@@ -118,6 +122,10 @@ pub fn build_selection_polygons(ArrayView[Rect], max_radius? : Double) -> Array[
 pub fn clamp_opacity(Double) -> Double
 
 pub fn classify_codepoint(Char) -> UnicodeWidthClass
+
+pub fn[K : Eq + Hash] classify_flip_quiet(ArrayView[K], ArrayView[K], ArrayView[K], ArrayView[K], mutated_keys? : ArrayView[K]) -> FlipQuietKind
+
+pub fn[K : Eq + Hash] classify_flip_quiet_spans(ArrayView[K], ArrayView[K], VisibleSpan, VisibleSpan, mutated_keys? : ArrayView[K]) -> FlipQuietKind
 
 pub fn coalesce_host_inputs(ArrayView[HostInputEvent]) -> Array[HostInputEvent]
 
@@ -140,6 +148,8 @@ pub fn estimate_text_box(String, Double, Int32, Double, Double, Int32) -> (Doubl
 pub fn gesture_phase_is_end(Int32) -> Bool
 
 pub fn inv_transform_local_pt(Double, Double, Rect, Transform2D) -> (Double, Double)?
+
+pub fn is_quiet_frame(reconcile_mutations? : Int32, layout_passes? : Int32, prop_patches? : Int32, scrolls_active? : Bool, nav_active? : Bool) -> Bool
 
 pub fn modal_motion_params(ModalAnimation, Bool) -> (Double, Bool)?
 
@@ -391,6 +401,7 @@ pub(all) struct DisplayFrameSummary {
   wants_next_frame : Bool
   emitted_events : Int32
 }
+pub fn DisplayFrameSummary::is_quiet_frame(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EagerListAuditWarning {
@@ -512,6 +523,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::delete_node(Self[D], Int32, animate
 pub fn[D : ToolkitDriver] FabricCoordinator::flush_pending_inputs(Self[D], Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(Self[D], Int32, Int32, before? : Int32) -> Unit
 pub fn[D] FabricCoordinator::is_node_retiring(Self[D], Int32) -> Bool
+pub fn[D] FabricCoordinator::is_quiet_frame(Self[D]) -> Bool
 pub fn[D] FabricCoordinator::new(D, reduce_motion? : Bool, dev_reload_guard? : Bool) -> Self[D]
 pub fn[D : ToolkitDriver] FabricCoordinator::node_presentation_frame(Self[D], Int32) -> Rect?
 pub fn[D : ToolkitDriver] FabricCoordinator::open_overlay(Self[D], OverlayEntry) -> Unit
@@ -532,9 +544,17 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_frame(Self[D], Int32, Re
 pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_transform(Self[D], Int32, Rect, Transform2D, Double) -> Unit
 pub fn[D : ToolkitDriver] FabricCoordinator::set_root_keymap(Self[D], Array[KeyBindingSpec]) -> Array[String]
 pub fn[D : ToolkitDriver] FabricCoordinator::set_scoped_keymap(Self[D], Int32, Array[KeyBindingSpec]) -> Array[String]
+pub fn[D] FabricCoordinator::set_work_meter(Self[D], WorkMeter?) -> Unit
+pub fn[D] FabricCoordinator::should_present_frame(Self[D]) -> Bool
 pub fn[D : ToolkitDriver] FabricCoordinator::step_display_frame(Self[D], Double) -> DisplayFrameSummary
 pub fn[D : ToolkitDriver] FabricCoordinator::supports_compositor_motion(Self[D]) -> Bool
 pub fn[D] FabricCoordinator::take_guest_events(Self[D]) -> Array[GuestEvent]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FlipQuietKind {
+  QuietReset
+  QuietDelta
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FocusMoveDir {
@@ -954,6 +974,18 @@ pub(all) struct LayoutTreeAuditReport {
 pub fn LayoutTreeAuditReport::format_summary(Self) -> String
 pub fn LayoutTreeAuditReport::has_issues(Self) -> Bool
 pub fn LayoutTreeAuditReport::to_json_string(Self) -> String
+
+pub struct ListFlipTracker[K] {
+  // private fields
+}
+pub fn[K] ListFlipTracker::active_flips(Self[K]) -> Int32
+pub fn[K] ListFlipTracker::begin_flips(Self[K], Int32) -> Unit
+pub fn[K] ListFlipTracker::delta_count(Self[K]) -> Int32
+pub fn[K] ListFlipTracker::last_kind(Self[K]) -> FlipQuietKind
+pub fn[K] ListFlipTracker::new(keys? : ArrayView[K], showing? : ArrayView[K]) -> Self[K]
+pub fn[K] ListFlipTracker::quiet_frame_count(Self[K]) -> Int32
+pub fn[K : Eq + Hash] ListFlipTracker::reconcile_keys(Self[K], ArrayView[K], ArrayView[K], mutated_keys? : ArrayView[K]) -> FlipQuietKind
+pub fn[K] ListFlipTracker::reset_count(Self[K]) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) struct MeasuredResult {
@@ -1449,6 +1481,7 @@ pub fn ViewPropsPatch::affects_layout(Self) -> Bool
 pub fn ViewPropsPatch::diff_from(Self, Self) -> (Self, Bool)
 pub fn ViewPropsPatch::empty() -> Self
 pub fn ViewPropsPatch::is_empty(Self) -> Bool
+pub fn ViewPropsPatch::is_quiet_frame(Self) -> Bool
 pub fn ViewPropsPatch::is_visual_only(Self) -> Bool
 pub fn ViewPropsPatch::merge(Self, Self) -> Self
 
@@ -1509,6 +1542,7 @@ pub fn VirtualListState::add_slot(Self, Int32, Int32) -> Unit
 pub fn VirtualListState::anchor_at(Self, Double) -> (Int32, Double)?
 pub fn VirtualListState::append_items(Self, Int32) -> Unit
 pub fn VirtualListState::bound_items(Self) -> Array[(Int32, Int32, Int32)]
+pub fn[K : Eq + Hash] VirtualListState::classify_flip_quiet(Self, ArrayView[K], ArrayView[K], VisibleSpan, Double, Double, overscan? : Double, mutated_keys? : ArrayView[K]) -> FlipQuietKind
 pub fn VirtualListState::compute_sticky_ranges(Self, Double) -> Array[StickyRange]
 pub fn VirtualListState::content_len(Self) -> Double
 pub fn VirtualListState::grid_row_end(Self, Int32) -> Int32
@@ -1549,6 +1583,78 @@ pub(all) struct VirtualWindow {
   bottom_spacer : Double
   total_height : Double
 }
+pub fn VirtualWindow::to_visible_span(Self) -> VisibleSpan
+
+#derive(Eq, @debug.Debug)
+pub(all) struct VisibleSpan {
+  start_index : Int32
+  end_index : Int32
+}
+pub fn VisibleSpan::is_empty(Self) -> Bool
+pub fn VisibleSpan::new(Int32, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkCounter {
+  Segs
+  Effects
+  LayoutPasses
+  RebuildFrames
+  RepaintFrames
+  VisualOnlyFrames
+  QuietFrames
+  ListReconciles
+  Reentered
+}
+pub fn WorkCounter::index(Self) -> Int32
+
+pub struct WorkCursor {
+  // private fields
+}
+pub fn WorkCursor::new(WorkMeter) -> Self
+pub fn WorkCursor::peek(Self, WorkMeter) -> WorkSnapshot
+pub fn WorkCursor::reset(Self, WorkMeter) -> Unit
+pub fn WorkCursor::take(Self, WorkMeter) -> WorkSnapshot
+pub fn WorkCursor::zero() -> Self
+
+pub struct WorkMeter {
+  // private fields
+}
+pub fn WorkMeter::begin_seg(Self) -> Unit
+pub fn WorkMeter::begin_seg_at(Self, Int64) -> Unit
+pub fn WorkMeter::bump(Self, WorkCounter, delta? : Int64) -> Unit
+pub fn WorkMeter::count(Self, WorkCounter) -> Int64
+pub fn WorkMeter::cursor(Self) -> WorkCursor
+pub fn WorkMeter::disabled() -> Self
+pub fn WorkMeter::end_seg(Self) -> Int64
+pub fn WorkMeter::end_seg_at(Self, Int64) -> Int64
+pub fn WorkMeter::is_enabled(Self) -> Bool
+pub fn WorkMeter::new(enabled? : Bool, clock? : () -> Int64) -> Self
+pub fn WorkMeter::record_layout_frame(Self, rebuilt? : Bool, repainted? : Bool) -> Unit
+pub fn WorkMeter::record_patch_frame(Self, ViewPropsPatch, rebuilt? : Bool) -> Unit
+pub fn WorkMeter::record_quiet_frame(Self) -> Unit
+pub fn WorkMeter::record_visual_only_frame(Self, repainted? : Bool) -> Unit
+pub fn WorkMeter::seg_depth(Self) -> Int32
+pub fn WorkMeter::seg_time(Self) -> Int64
+pub fn WorkMeter::set_enabled(Self, Bool) -> Unit
+pub fn WorkMeter::snapshot(Self) -> WorkSnapshot
+pub fn[T] WorkMeter::with_seg(Self, () -> T raise?) -> T raise?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WorkSnapshot {
+  segs : Int64
+  effects : Int64
+  layout_passes : Int64
+  rebuild_frames : Int64
+  repaint_frames : Int64
+  visual_only_frames : Int64
+  quiet_frames : Int64
+  list_reconciles : Int64
+  reentered : Int64
+  seg_time : Int64
+}
+pub fn WorkSnapshot::get(Self, WorkCounter) -> Int64
+pub fn WorkSnapshot::is_zero(Self) -> Bool
+pub fn WorkSnapshot::zero() -> Self
 
 // Type aliases
 pub using @FabricStyle {type CursorMode}
