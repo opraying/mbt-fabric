@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## 0.5.22
+
+- Add `WorkMeter`, `WorkCursor`, `WorkCounter`, and `WorkSnapshot` (`Fabric/work_meter.mbt`) with zero-allocation monotone counters, re-entry-safe segment nesting, injectable test clock, and zero-overhead disabled mode.
+- Add `FlipQuietKind::{QuietReset, QuietDelta}`, `VisibleSpan`, `VirtualListState::classify_flip_quiet`, `ListFlipTracker`, `is_quiet_frame`, and `FabricCoordinator::{set_work_meter, is_quiet_frame, should_present_frame}` (`Fabric/list_flip.mbt`, `Fabric/coordinator.mbt`).
+- Add 60-frame virtualized feed/table dogfooding simulation (`Fabric/feed_dogfood_test.mbt`) and unit/load tests (`Fabric/work_meter_flip_test.mbt`).
+
 ## 0.5.19
 
 - Version currently recorded in `moon.mod`. Earlier changes are in the git history.
