@@ -30,6 +30,6 @@ description = "Zero-FFI cross-platform retained UI shadow tree, 5-stage frame co
 
 import {
   "opraying/colors@0.4.2",
-  "opraying/taffy@0.3.15",
+  "opraying/taffy@0.3.16",
   "opraying/tailwind@0.5.12",
 }
