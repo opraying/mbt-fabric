@@ -30,4 +30,4 @@ bench/
 *.yml
 *.yaml
 *.supp
-
+/scratchpad/
