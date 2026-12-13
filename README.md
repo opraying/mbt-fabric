@@ -1,21 +1,29 @@
 # opraying/fabric
 
-Zero-FFI cross-platform native UI scheduling (`FabricCoordinator[D]` + `ToolkitDriver`) and dual-mode Tailwind v4 styling engine (`FabricStyle`) for MoonBit (`supported_targets = "native+js"`), shared by `holt` and `opraying/ui-native`.
+Zero-FFI cross-platform native UI scheduler (`FabricCoordinator[D]` + `ToolkitDriver`) and dual-mode Tailwind v4 styling engine (`FabricStyle`) for MoonBit (`native` and `js`).
 
-## Architecture
+- **Supported targets**: `native+js`
+- **Dependencies**: `opraying/colors`, `opraying/taffy`, `opraying/tailwind`
 
-`opraying/fabric` exposes two pure-MoonBit packages with a single primary host contract:
+## Packages
 
-- **`opraying/fabric/FabricStyle`** — Deterministic 7-stage Tailwind v4 cascade (`StyleEngine`), dual-mode native appearance (`ChromeMode::Styled` vs `ChromeMode::System`), tri-state `PropOverride::{Unchanged, Override, Unset}`, first-class safe-area insets (`InheritedContext::with_safe_area`, additive `*-safe` / `*-safe-0` padding, `TW_DEP_SAFE_AREA` incremental restyle pruning), reset-safe `VisualPatch`, lossless Taffy lowering, `TransitionTracker`, and HIG/Material/GTK/Fluent system control metrics.
-- **`opraying/fabric/Fabric`** — Minimal 14-method `ToolkitDriver` trait (+ 4 defaulted helpers), unified platform-neutral `FabricCoordinator[D]` orchestrating 5 parity controllers (`ScrollAndVirtualList`, `NavAndOverlayController`, `KeymapDispatcher`, `ElementDeliveryRouter`, `AxTreeSynchronizer`), reset-safe `visual_patch_to_view_props` + `ViewPropsPatch::diff_from`, `HoverTracker`, pure-MoonBit typography estimation/prewarm queues, and `LayoutTreeAuditReport`.
+| Package | Role |
+| --- | --- |
+| `opraying/fabric/Fabric` | `ToolkitDriver` trait, `FabricCoordinator[D]`, 5 parity controllers (`ScrollAndVirtualList`, `NavAndOverlayController`, `KeymapDispatcher`, `ElementDeliveryRouter`, `AxTreeSynchronizer`), `visual_patch_to_view_props`, `ViewPropsPatch::diff_from`, `HoverTracker`, typography estimation/prewarm queues, and `LayoutTreeAuditReport` |
+| `opraying/fabric/FabricStyle` | Dual-mode `ChromeMode` (`Styled` vs `System`), 7-stage Tailwind v4 cascade (`StyleEngine`), first-class safe-area insets (`InheritedContext::with_safe_area`, `TW_DEP_SAFE_AREA`), reset-safe `VisualPatch` / `diff_visuals`, lossless `to_taffy_style` lowering, `TransitionTracker`, and system control metrics |
+| `opraying/fabric/FabricKernel` | Pure kernel primitives for frame phase depth, node pool recycling, ready latch transitions, hover events, and style patch diff/apply laws |
 
-## Scripts
+## Usage
 
-`./scripts/ci.sh` is the full gate (`moon fmt --check`, `moon check --deny-warn`, debug + release `moon test` on `native` and `js`, `pack-sdk.sh --check`, and `test-sdk-consumer.sh`). Commands and invariants are in [`AGENTS.md`](AGENTS.md).
+Add `opraying/fabric` to your `moon.mod` (and import `"opraying/fabric/Fabric"` and `"opraying/fabric/FabricStyle"` in `moon.pkg`):
 
-## Example
+```json
+{
+  "opraying/fabric": "0.5.26"
+}
+```
 
-A host implements `ToolkitDriver`, resolves styles (including safe-area insets) with `FabricStyle::StyleEngine`, bridges reset-safe patches via `visual_patch_to_view_props`, and drives mounting/layout/frames through `FabricCoordinator[D]`:
+Implement `ToolkitDriver` for your platform backend, resolve styles with `StyleEngine`, lower visuals via `visual_patch_to_view_props`, and drive frames through `FabricCoordinator[D]`:
 
 ```moonbit
 struct DemoDriver {
@@ -143,20 +151,17 @@ fn main {
     driver.patched.to_string() +
     " framed=" +
     driver.framed.to_string() +
-    " pad_top=" +
-    header_style.layout.padding.top.to_string() +
     " wants_next=" +
     summary.wants_next_frame.to_string(),
   )
 }
 ```
 
-When safe-area insets change (for example, keyboard presentation or device rotation), call `engine.should_restyle_context(class_str, prev_ctx, next_ctx)` to skip all subtrees without `TW_DEP_SAFE_AREA` in O(1), and use `ViewPropsPatch::diff_from` to suppress unchanged fields before dispatching to `ToolkitDriver`.
+### Runtime Notes
 
-## Deprecation & `0.5.0` Cleanup
+- **Safe-area restyle pruning**: When safe-area insets change (rotation or keyboard presentation), call `engine.should_restyle_context(class_str, prev_ctx, next_ctx)` to skip subtrees without `TW_DEP_SAFE_AREA` in O(1).
+- **Minimal prop commits**: Call `ViewPropsPatch::diff_from` before forwarding patches to `ToolkitDriver::patch_node_props` so unchanged fields are suppressed.
 
-The legacy standalone shadow tree `FabricTree[Handle]` and its companion types (`FabricBackend`, `MockFabricBackend`, `MountOp`, `PrimitiveKind`, `FabricNodeSpec`, `FabricProp`, `FabricEvent` in `Fabric/{tree,tree_state,commit,mock_backend,reconciler_bridge,types}.mbt`) have zero production callers and are marked `#deprecated("use FabricCoordinator + ToolkitDriver")` in `0.4.x` for non-breaking semver transition. They are scheduled for removal in `0.5.0`, which will also drop the `opraying/reconciler` and `opraying/reactive` dependencies from `opraying/fabric`.
+## Changelog & License
 
-## License
-
-Apache-2.0. Copyright the opraying contributors.
+See [CHANGELOG.md](CHANGELOG.md) for release history and [LICENSE](LICENSE) (Apache-2.0). Copyright the opraying contributors.
