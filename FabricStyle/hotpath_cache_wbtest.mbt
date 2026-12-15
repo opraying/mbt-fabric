@@ -395,12 +395,38 @@ test "Wave6A: StyleEngine resolves all 10 deferred *Theme utilities dynamically 
   assert_eq(e.parsed_cache.length(), before_len)
   let d2 = e.resolve(class_str=cls)
   let ts2 = e.resolve(
-    class_str="text-shadow-primary drop-shadow-primary divide-primary caret-primary accent-primary",
+    class_str="text-shadow-primary drop-shadow-primary divide-primary caret-primary accent-primary fill-primary stroke-primary",
   )
-  assert_eq(d2.visuals.view.shadows[0].color, 0xDD4422FFU)
+  let outer2 = d2.visuals.view.shadows.filter(fn(s) {
+    !s.inset && s.blur > 0.0
+  })
+  assert_true(outer2.length() >= 1)
+  assert_eq(outer2[0].color, 0xDD4422FFU)
   let inset2 = d2.visuals.view.shadows.filter(fn(s) { s.inset })
   assert_true(inset2.length() >= 1)
   assert_eq(inset2[0].color, 0xDD4422FFU)
+  let offset2 = d2.visuals.view.shadows.filter(fn(s) {
+    !s.inset && s.blur == 0.0 && s.spread == 2.0
+  })
+  assert_true(offset2.length() >= 1)
+  assert_eq(offset2[0].color, 0xDD4422FFU)
+  assert_eq(ts2.class_props.divide_color, Some(0xDD4422FFU))
+  let ts2_chk = e.resolve(
+    class_str="accent-primary",
+    default_chrome=System(SystemChromeSpec::new(Checkbox)),
+  )
+  assert_eq(
+    ts2_chk.visuals.system.unwrap().tint_color,
+    Some(@TailwindTokens.RgbaColor::from_u32(0xDD4422FFU)),
+  )
+  let tw_light = e.compiler.resolve(
+    "fill-primary stroke-primary caret-primary accent-primary",
+    @Tailwind.TwContext::default(),
+  )
+  assert_eq(tw_light.fill, Some("rgb(221, 68, 34)"))
+  assert_eq(tw_light.stroke, Some("rgb(221, 68, 34)"))
+  assert_eq(tw_light.caret_color, Some("rgb(221, 68, 34)"))
+  assert_eq(tw_light.accent_color, Some("rgb(221, 68, 34)"))
   assert_eq(
     ts2.child_inherited.custom_props.get("--tw-text-shadow-color"),
     Some("rgb(221, 68, 34)"),
@@ -411,8 +437,25 @@ test "Wave6A: StyleEngine resolves all 10 deferred *Theme utilities dynamically 
   )
   let dark_inh = { ..InheritedContext::default(), dark: true, }
   let d2_dark = e.resolve(class_str=cls, inherited=dark_inh)
-  assert_eq(d2_dark.visuals.view.shadows[0].color, 0x2299EEFFU)
+  let outer_dark = d2_dark.visuals.view.shadows.filter(fn(s) {
+    !s.inset && s.blur > 0.0
+  })
+  assert_true(outer_dark.length() >= 1)
+  assert_eq(outer_dark[0].color, 0x2299EEFFU)
   let inset_dark = d2_dark.visuals.view.shadows.filter(fn(s) { s.inset })
   assert_true(inset_dark.length() >= 1)
   assert_eq(inset_dark[0].color, 0x2299EEFFU)
+  let offset_dark = d2_dark.visuals.view.shadows.filter(fn(s) {
+    !s.inset && s.blur == 0.0 && s.spread == 2.0
+  })
+  assert_true(offset_dark.length() >= 1)
+  assert_eq(offset_dark[0].color, 0x2299EEFFU)
+  let tw_dark = e.compiler.resolve(
+    "fill-primary stroke-primary caret-primary accent-primary",
+    { ..@Tailwind.TwContext::default(), dark: true, },
+  )
+  assert_eq(tw_dark.fill, Some("rgb(34, 153, 238)"))
+  assert_eq(tw_dark.stroke, Some("rgb(34, 153, 238)"))
+  assert_eq(tw_dark.caret_color, Some("rgb(34, 153, 238)"))
+  assert_eq(tw_dark.accent_color, Some("rgb(34, 153, 238)"))
 }
