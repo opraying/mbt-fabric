@@ -329,3 +329,38 @@ test "color-only set_design preserves parsed_cache and static_style_cache safely
   e.set_design(ds3)
   assert_eq(e.parsed_cache.length(), 1)
 }
+
+///|
+test "Wave3E P1-4: baked-color static classes never stick in static_style_cache after parsed_cache rotation" {
+  let base = @TailwindTokens.default_design_system()
+  let ds1 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0x112233FFU)])),
+  })
+  let ds2 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0xDD4422FFU)])),
+  })
+  let e = StyleEngine::new(design=ds1)
+  let d1 = e.resolve(class_str="shadow-sm shadow-primary")
+  let ts1 = e.resolve(class_str="text-shadow-primary")
+  assert_eq(d1.visuals.view.shadows[0].color, 0x112233FFU)
+  assert_eq(
+    ts1.child_inherited.custom_props.get("--tw-text-shadow-color"),
+    Some("rgb(17, 34, 51)"),
+  )
+  assert_eq(e.static_style_cache.contains("shadow-sm shadow-primary"), false)
+  assert_eq(e.static_style_cache.contains("text-shadow-primary"), false)
+  // Overflow parsed_cache (> 2 generations of 2048 entries) so old parsed entries rotate out.
+  for i in 0..<4200 {
+    ignore(e.resolve(class_str="w-[\{i}px] text-primary"))
+  }
+  e.set_design(ds2)
+  let d2 = e.resolve(class_str="shadow-sm shadow-primary")
+  let ts2 = e.resolve(class_str="text-shadow-primary")
+  assert_eq(d2.visuals.view.shadows[0].color, 0xDD4422FFU)
+  assert_eq(
+    ts2.child_inherited.custom_props.get("--tw-text-shadow-color"),
+    Some("rgb(221, 68, 34)"),
+  )
+}

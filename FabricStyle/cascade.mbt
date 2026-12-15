@@ -86,6 +86,7 @@ pub fn StyleEngine::resolve(
   let is_static_shareable = can_use_cache &&
     deps == 0U &&
     !user_entry.has_window_inactive &&
+    !user_entry.has_baked_parse_color &&
     base_patch is None &&
     inline_patch is None &&
     state_patches.is_empty() &&

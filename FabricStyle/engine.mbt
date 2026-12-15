@@ -14,6 +14,7 @@ priv struct ParsedClassEntry {
   has_transition_layout : Bool
   has_interactivity_decls : Bool
   tab_index : Int32?
+  has_baked_parse_color : Bool
   /// Small round-robin memo of finished `resolve` outputs (see `FinalMemo`).
   final_memo : Array[FinalMemo]
   mut final_memo_next : Int32
@@ -33,7 +34,7 @@ priv struct ResolvedCacheEntry {
 /// the remaining fields are every other input `finalize_resolved_style` reads on
 /// that path.
 priv struct FinalMemo {
-  design_version : Int32
+  design_version : Int64
   position : UInt32
   inherited : InheritedContext
   states : UInt32
@@ -146,7 +147,7 @@ pub struct StyleEngine {
   /// is cleared together with `parsed_cache`.
   priv parse_slots : FixedArray[ParsedClassEntry?]
   priv empty_entry : ParsedClassEntry
-  priv mut design_version : Int32
+  priv mut design_version : Int64
   /// Cached structural fingerprint for preserving `parsed_cache` / `static_style_cache`
   /// across color-only theme updates.
   priv mut design_structure_fp : String
@@ -168,6 +169,7 @@ fn make_empty_parsed_entry() -> ParsedClassEntry {
     has_transition_layout: false,
     has_interactivity_decls: false,
     tab_index: None,
+    has_baked_parse_color: false,
     final_memo: [],
     final_memo_next: 0,
   }
@@ -193,7 +195,7 @@ pub fn StyleEngine::new(
     static_style_cache_old: None,
     parse_slots: FixedArray::make(parse_slot_count, None),
     empty_entry,
-    design_version: 0,
+    design_version: 0L,
     design_structure_fp: ds.structure_fingerprint(),
     design_key_str: "",
     design_key_hash: 0,
@@ -250,7 +252,7 @@ pub fn StyleEngine::set_design(
   }
   let next_struct = design.structure_fingerprint()
   self.design = design
-  self.design_version += 1
+  self.design_version += 1L
   self.design_key_cached_reset()
   self.compiler.set_design(design)
   self.resolved_cache.clear()
@@ -457,6 +459,7 @@ fn StyleEngine::parse_entry_owned(
   let has_window_inactive = (compiled.deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) !=
     0U
   let has_interactivity_decls = compiled_has_interactivity_decls(compiled)
+  let has_baked_parse_color = compiled.has_baked_parse_color()
   let entry : ParsedClassEntry = {
     key,
     key_hash: key.hash(),
@@ -466,6 +469,7 @@ fn StyleEngine::parse_entry_owned(
     has_transition_layout,
     has_interactivity_decls,
     tab_index,
+    has_baked_parse_color,
     final_memo: [],
     final_memo_next: 0,
   }
