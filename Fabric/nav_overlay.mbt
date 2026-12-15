@@ -243,14 +243,14 @@ fn NavMotion::stack_id(self : NavMotion) -> Int32? {
 
 ///|
 priv struct ActiveTransition {
-  mut start_ms : Double?
+  mut start_ms : Double
   duration_ms : Double
   motion : NavMotion
 }
 
 ///|
 priv struct LeavingNode {
-  mut start_ms : Double?
+  mut start_ms : Double
   duration_ms : Double
   scale_out : Bool
   mut destroy : Bool
@@ -580,7 +580,7 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::on_removing(
   }
   if animate_leave && !self.reduce_motion {
     self.leaving.set(id, {
-      start_ms: None,
+      start_ms: @double.not_a_number,
       duration_ms: NAV_LEAVE_MS,
       scale_out,
       destroy: deleting,

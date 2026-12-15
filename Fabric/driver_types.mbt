@@ -234,65 +234,115 @@ pub(all) struct ViewPropsPatch {
 }
 
 ///|
+priv struct FabricSingletons {
+  mut empty_view_props_patch : ViewPropsPatch?
+  mut zero_rect : Rect?
+  mut identity_transform : Transform2D?
+}
+
+///|
+let fabric_singletons : FabricSingletons = {
+  empty_view_props_patch: None,
+  zero_rect: None,
+  identity_transform: None,
+}
+
+///|
+fn get_default_zero_rect() -> Rect {
+  match fabric_singletons.zero_rect {
+    Some(r) => r
+    None => {
+      let r = Rect::zero()
+      fabric_singletons.zero_rect = Some(r)
+      r
+    }
+  }
+}
+
+///|
+fn get_default_identity_transform() -> Transform2D {
+  match fabric_singletons.identity_transform {
+    Some(t) => t
+    None => {
+      let t = Transform2D::identity()
+      fabric_singletons.identity_transform = Some(t)
+      t
+    }
+  }
+}
+
+///|
+fn get_empty_view_props_patch() -> ViewPropsPatch {
+  match fabric_singletons.empty_view_props_patch {
+    Some(p) => p
+    None => {
+      let p : ViewPropsPatch = {
+        text: None,
+        text_spans: None,
+        text_color: None,
+        font_size: None,
+        font_weight: None,
+        line_height: None,
+        text_align: None,
+        max_lines: None,
+        background: None,
+        border_width: None,
+        border_color: None,
+        corner_radius: None,
+        hidden: None,
+        clips: None,
+        pointer_events: None,
+        user_select: None,
+        scroll: None,
+        touch_action: None,
+        focusable: None,
+        focused_visual: None,
+        image_uri: None,
+        svg_uri: None,
+        input_placeholder: None,
+        input_value: None,
+        input_editable: None,
+        input_secure: None,
+        input_multiline: None,
+        input_selection: None,
+        canvas_rgba: None,
+        canvas_draw_batch: None,
+        border_widths: None,
+        border_colors: None,
+        border_style: None,
+        corner_radii: None,
+        corner_continuous: None,
+        shadow: None,
+        ring: None,
+        gradient: None,
+        backdrop_blur: None,
+        cursor: None,
+        font_family: None,
+        italic: None,
+        letter_spacing: None,
+        text_decoration: None,
+        placeholder_color: None,
+        appearance_dark: None,
+        native_kind: None,
+        native_value: None,
+        native_min: None,
+        native_max: None,
+        native_options: None,
+        native_date_mode: None,
+        native_bezel: None,
+        native_control_size: None,
+        native_tint: None,
+      }
+      fabric_singletons.empty_view_props_patch = Some(p)
+      p
+    }
+  }
+}
+
+///|
 /// Return an empty `ViewPropsPatch` with every field set to `None`.
 pub fn ViewPropsPatch::empty() -> ViewPropsPatch {
-  {
-    text: None,
-    text_spans: None,
-    text_color: None,
-    font_size: None,
-    font_weight: None,
-    line_height: None,
-    text_align: None,
-    max_lines: None,
-    background: None,
-    border_width: None,
-    border_color: None,
-    corner_radius: None,
-    hidden: None,
-    clips: None,
-    pointer_events: None,
-    user_select: None,
-    scroll: None,
-    touch_action: None,
-    focusable: None,
-    focused_visual: None,
-    image_uri: None,
-    svg_uri: None,
-    input_placeholder: None,
-    input_value: None,
-    input_editable: None,
-    input_secure: None,
-    input_multiline: None,
-    input_selection: None,
-    canvas_rgba: None,
-    canvas_draw_batch: None,
-    border_widths: None,
-    border_colors: None,
-    border_style: None,
-    corner_radii: None,
-    corner_continuous: None,
-    shadow: None,
-    ring: None,
-    gradient: None,
-    backdrop_blur: None,
-    cursor: None,
-    font_family: None,
-    italic: None,
-    letter_spacing: None,
-    text_decoration: None,
-    placeholder_color: None,
-    appearance_dark: None,
-    native_kind: None,
-    native_value: None,
-    native_min: None,
-    native_max: None,
-    native_options: None,
-    native_date_mode: None,
-    native_bezel: None,
-    native_control_size: None,
-    native_tint: None,
-  }
+  get_empty_view_props_patch()
 }
 
 ///|

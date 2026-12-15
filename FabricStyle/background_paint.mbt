@@ -699,12 +699,15 @@ priv struct BgRasterLayer {
   bx : Double
   by : Double
   repeating : Bool
-  pos : Array[Double]
+  stop_count : Int32
+  first : Double
+  last : Double
+  pos : FixedArray[Double]
   // premultiplied 0..1
-  r : Array[Double]
-  g : Array[Double]
-  b : Array[Double]
-  a : Array[Double]
+  r : FixedArray[Double]
+  g : FixedArray[Double]
+  b : FixedArray[Double]
+  a : FixedArray[Double]
 }
 
 ///|
@@ -717,23 +720,28 @@ fn BgRasterLayer::new(
   if len <= 0.0 {
     return None
   }
-  let pos : Array[Double] = []
-  let r : Array[Double] = []
-  let g : Array[Double] = []
-  let b : Array[Double] = []
-  let a : Array[Double] = []
-  for s in l.unit_stops(w, h) {
-    let (c, f) = s
-    let alpha = c.a().to_double() / 255.0
-    pos.push(f * len)
-    r.push(c.r().to_double() / 255.0 * alpha)
-    g.push(c.g().to_double() / 255.0 * alpha)
-    b.push(c.b().to_double() / 255.0 * alpha)
-    a.push(alpha)
-  }
-  if pos.is_empty() {
+  let stops = l.unit_stops(w, h)
+  let n = stops.length()
+  if n == 0 {
     return None
   }
+  let pos = FixedArray::make(n, 0.0)
+  let r = FixedArray::make(n, 0.0)
+  let g = FixedArray::make(n, 0.0)
+  let b = FixedArray::make(n, 0.0)
+  let a = FixedArray::make(n, 0.0)
+  let inv255 = 1.0 / 255.0
+  for i in 0..<n {
+    let (c, f) = stops[i]
+    let alpha = c.a().to_double() * inv255
+    pos[i] = f * len
+    r[i] = c.r().to_double() * inv255 * alpha
+    g[i] = c.g().to_double() * inv255 * alpha
+    b[i] = c.b().to_double() * inv255 * alpha
+    a[i] = alpha
+  }
+  let first = pos[0]
+  let last = pos[n - 1]
   match l.kind {
     Linear(deg) => {
       let t = deg * 3.141592653589793 / 180.0
@@ -744,6 +752,9 @@ fn BgRasterLayer::new(
         bx: len,
         by: 0.0,
         repeating: l.repeating,
+        stop_count: n,
+        first,
+        last,
         pos,
         r,
         g,
@@ -763,6 +774,9 @@ fn BgRasterLayer::new(
         bx: rx,
         by: ry,
         repeating: l.repeating,
+        stop_count: n,
+        first,
+        last,
         pos,
         r,
         g,
@@ -770,6 +784,19 @@ fn BgRasterLayer::new(
         a,
       })
     }
+  }
+}
+
+///|
+#inline
+fn quantize_bg_channel(v : Double) -> Byte {
+  let i = (v * 255.0 + 0.5).to_int()
+  if i <= 0 {
+    b'\x00'
+  } else if i >= 255 {
+    b'\xFF'
+  } else {
+    i.to_byte()
   }
 }
 
@@ -791,24 +818,18 @@ pub fn BackgroundPaint::rasterize(
   }
   let w = wp.to_double() / scale
   let h = hp.to_double() / scale
-  let layers : Array[BgRasterLayer] = []
+  let layer_len = self.layers.length()
+  let layers : Array[BgRasterLayer] = Array(capacity=layer_len)
   // bottom layer first
-  for i in 0..<self.layers.length() {
-    match BgRasterLayer::new(self.layers[self.layers.length() - 1 - i], w, h) {
+  for i in 0..<layer_len {
+    match BgRasterLayer::new(self.layers[layer_len - 1 - i], w, h) {
       Some(l) => layers.push(l)
       None => ()
     }
   }
-  let q = fn(v : Double) -> Byte {
-    let i = (v * 255.0 + 0.5).to_int()
-    if i <= 0 {
-      b'\x00'
-    } else if i >= 255 {
-      b'\xFF'
-    } else {
-      i.to_byte()
-    }
-  }
+  let half_w = w * 0.5
+  let half_h = h * 0.5
+  let mut o = 0
   for py in 0..<hp {
     let y = (py.to_double() + 0.5) / scale
     for px in 0..<wp {
@@ -823,11 +844,11 @@ pub fn BackgroundPaint::rasterize(
           let uy = (y - l.ay) / l.by
           (ux * ux + uy * uy).sqrt() * l.bx
         } else {
-          (x - w * 0.5) * l.ax + (y - h * 0.5) * l.ay + l.bx * 0.5
+          (x - half_w) * l.ax + (y - half_h) * l.ay + l.bx * 0.5
         }
-        let n = l.pos.length()
-        let first = l.pos[0]
-        let last = l.pos[n - 1]
+        let n = l.stop_count
+        let first = l.first
+        let last = l.last
         if l.repeating && last > first {
           let period = last - first
           let u = (t - first) / period
@@ -861,11 +882,11 @@ pub fn BackgroundPaint::rasterize(
         ob = sb + ob * inv
         oa = sa + oa * inv
       }
-      let o = (py * wp + px) * 4
-      out[o] = q(or)
-      out[o + 1] = q(og)
-      out[o + 2] = q(ob)
-      out[o + 3] = q(oa)
+      out[o] = quantize_bg_channel(or)
+      out[o + 1] = quantize_bg_channel(og)
+      out[o + 2] = quantize_bg_channel(ob)
+      out[o + 3] = quantize_bg_channel(oa)
+      o += 4
     }
   }
   Bytes::from_array(out)

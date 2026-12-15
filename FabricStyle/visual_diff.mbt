@@ -586,28 +586,111 @@ pub fn layout_geometry_equal(
   a : @Taffy.LayoutStyle,
   b : @Taffy.LayoutStyle,
 ) -> Bool {
-  if a == b {
+  if physical_equal(a, b) {
     return true
   }
-  let norm_a : @Taffy.LayoutStyle = {
-    ..a,
-    z_index: 0,
-    opacity: 1.0,
-    has_transform: false,
-    has_filter: false,
-    border_style: @Taffy.BorderStyle::Solid,
-    border_color: 0U,
+  a.display == b.display &&
+  a.position == b.position &&
+  a.width == b.width &&
+  a.height == b.height &&
+  a.min_width == b.min_width &&
+  a.max_width == b.max_width &&
+  a.min_height == b.min_height &&
+  a.max_height == b.max_height &&
+  a.padding == b.padding &&
+  a.margin == b.margin &&
+  a.border == b.border &&
+  a.inset == b.inset &&
+  a.gap == b.gap &&
+  a.row_gap == b.row_gap &&
+  a.column_gap == b.column_gap &&
+  a.flex_direction == b.flex_direction &&
+  a.flex_wrap == b.flex_wrap &&
+  a.flex_grow == b.flex_grow &&
+  a.flex_shrink == b.flex_shrink &&
+  a.flex_basis == b.flex_basis &&
+  a.justify_content == b.justify_content &&
+  a.align_items == b.align_items &&
+  a.align_content == b.align_content &&
+  a.align_self == b.align_self &&
+  a.justify_items == b.justify_items &&
+  a.justify_self == b.justify_self &&
+  a.box_sizing == b.box_sizing &&
+  a.aspect_ratio == b.aspect_ratio &&
+  a.overflow_x == b.overflow_x &&
+  a.overflow_y == b.overflow_y &&
+  a.writing_direction == b.writing_direction &&
+  a.writing_mode == b.writing_mode &&
+  a.scrollbar_width == b.scrollbar_width &&
+  a.flex_line_count == b.flex_line_count &&
+  a.css_float == b.css_float &&
+  a.clear == b.clear &&
+  a.grid_template_columns == b.grid_template_columns &&
+  a.grid_template_rows == b.grid_template_rows &&
+  a.grid_auto_columns == b.grid_auto_columns &&
+  a.grid_auto_rows == b.grid_auto_rows &&
+  a.grid_template_areas == b.grid_template_areas &&
+  a.grid_template_column_names == b.grid_template_column_names &&
+  a.grid_template_row_names == b.grid_template_row_names &&
+  a.grid_auto_flow == b.grid_auto_flow &&
+  a.grid_column_start == b.grid_column_start &&
+  a.grid_column_end == b.grid_column_end &&
+  a.grid_row_start == b.grid_row_start &&
+  a.grid_row_end == b.grid_row_end &&
+  a.grid_area == b.grid_area &&
+  a.intrinsic_width == b.intrinsic_width &&
+  a.intrinsic_height == b.intrinsic_height &&
+  a.margin_auto == b.margin_auto &&
+  a.scroll_padding == b.scroll_padding &&
+  a.scroll_margin == b.scroll_margin &&
+  a.border_collapse == b.border_collapse &&
+  a.colspan == b.colspan &&
+  a.rowspan == b.rowspan &&
+  a.caption_side == b.caption_side &&
+  a.vertical_align == b.vertical_align &&
+  a.table_layout == b.table_layout &&
+  a.empty_cells == b.empty_cells &&
+  a.visibility == b.visibility &&
+  a.padding_dim == b.padding_dim &&
+  a.margin_dim == b.margin_dim &&
+  a.border_dim == b.border_dim &&
+  a.row_gap_dim == b.row_gap_dim &&
+  a.column_gap_dim == b.column_gap_dim &&
+  a.text_align == b.text_align &&
+  a.contain == b.contain &&
+  a.item_is_table == b.item_is_table &&
+  a.item_is_replaced == b.item_is_replaced
+}
+
+///|
+fn visuals_layout_changed(prev : NodeVisuals, next : NodeVisuals) -> Bool {
+  if physical_equal(prev, next) {
+    return false
   }
-  let norm_b : @Taffy.LayoutStyle = {
-    ..b,
-    z_index: 0,
-    opacity: 1.0,
-    has_transform: false,
-    has_filter: false,
-    border_style: @Taffy.BorderStyle::Solid,
-    border_color: 0U,
+  if prev.chrome_mode != next.chrome_mode ||
+    prev.view.clips != next.view.clips ||
+    prev.view.hidden != next.view.hidden ||
+    prev.view.scroll != next.view.scroll ||
+    prev.text.font_size != next.text.font_size ||
+    prev.text.font_weight != next.text.font_weight ||
+    prev.text.font_family != next.text.font_family ||
+    prev.text.italic != next.text.italic ||
+    prev.text.line_height != next.text.line_height ||
+    prev.text.letter_spacing != next.text.letter_spacing ||
+    prev.text.text_transform != next.text.text_transform ||
+    prev.text.max_lines != next.text.max_lines {
+    return true
   }
-  norm_a == norm_b
+  if prev.view.border_sides != next.view.border_sides &&
+    border_widths_of(prev.view.border_sides) !=
+    border_widths_of(next.view.border_sides) {
+    return true
+  }
+  if prev.system != next.system &&
+    !system_layout_metrics_equal(prev.system, next.system) {
+    return true
+  }
+  false
 }
 
 ///|
@@ -617,6 +700,9 @@ pub fn ResolvedNodeStyle::is_visual_only_update(
   prev : ResolvedNodeStyle,
   next : ResolvedNodeStyle,
 ) -> Bool {
+  if physical_equal(prev, next) {
+    return true
+  }
   if !layout_geometry_equal(prev.layout, next.layout) {
     return false
   }
@@ -627,9 +713,12 @@ pub fn ResolvedNodeStyle::is_visual_only_update(
   if prev.visuals.uses_intrinsic_measure != next.visuals.uses_intrinsic_measure {
     return false
   }
-  if prev.child_inherited.custom_props != next.child_inherited.custom_props {
+  if !physical_equal(
+      prev.child_inherited.custom_props,
+      next.child_inherited.custom_props,
+    ) &&
+    prev.child_inherited.custom_props != next.child_inherited.custom_props {
     return false
   }
-  let (vpatch, _) = diff_visuals(Some(prev.visuals), next.visuals)
-  !vpatch.affects_layout_from(Some(prev.visuals))
+  !visuals_layout_changed(prev.visuals, next.visuals)
 }

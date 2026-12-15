@@ -14,7 +14,6 @@ fn finalize_resolved_style(
   user_entry : ParsedClassEntry,
   base_entry : ParsedClassEntry?,
   effective_base_patch : StylePatch?,
-  base_patch : StylePatch?,
   inline_patch : StylePatch?,
   state_patches : ArrayView[(UInt32, StylePatch)],
   inherited : InheritedContext,
@@ -389,10 +388,10 @@ fn finalize_resolved_style(
     text_transform: final_text.text_transform,
     custom_props: next_custom_props,
   }
-  let layout = to_taffy_style(
+  let layout = to_taffy_style_premasked(
     resolved,
-    base_patch?,
-    inline_patch?,
+    effective_base_patch,
+    inline_patch,
     default_row~,
     rtl=inherited.rtl,
     viewport_w=inherited.viewport_w,

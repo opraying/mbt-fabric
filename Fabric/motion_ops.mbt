@@ -98,7 +98,10 @@ pub fn[D] FabricCoordinator::is_node_retiring(
   self : FabricCoordinator[D],
   id : Int32,
 ) -> Bool {
-  self.retiring_nodes.contains(id)
+  match self.get_slot(id) {
+    Some(slot) => slot.retiring
+    None => false
+  }
 }
 
 ///|
@@ -172,14 +175,23 @@ pub fn[D : ToolkitDriver] FabricCoordinator::retire_node(
   curve : MotionCurveSpec,
 ) -> Bool {
   self.detach_node_state(id)
-  self.retiring_nodes.set(id, true)
+  let slot = self.ensure_slot(id)
+  slot.retiring = true
   let finalized : Ref[Bool] = { val: false, }
   let finalize = fn() {
     if finalized.val {
       return
     }
     finalized.val = true
-    self.retiring_nodes.remove(id)
+    match self.get_slot(id) {
+      Some(s) => {
+        s.retiring = false
+        if !s.has_emitted {
+          self.clear_node_slot(id)
+        }
+      }
+      None => ()
+    }
     self.driver.unmount_node(id, true)
   }
   if self.driver.retire_node_with_motion(id, effect, curve, finalize) {

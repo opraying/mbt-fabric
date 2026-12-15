@@ -16,6 +16,7 @@ pub fn VirtualListState::add_slot(
   }
   self.slots.push({ slot, cell_id, index: None, rendered: None, spare: true, })
   self.free_slots.push(slot)
+  self.fenwick.window_dirty = true
 }
 
 ///|
@@ -46,6 +47,7 @@ fn VirtualListState::unbind_slot(
       if !self.free_slots.contains(s.slot) {
         self.free_slots.push(s.slot)
       }
+      self.fenwick.window_dirty = true
       Some(s.cell_id)
     }
   }
@@ -83,6 +85,7 @@ fn VirtualListState::bind_index(
       s.rendered = Some(index)
       s.spare = false
       self.by_index.set(index, s.slot)
+      self.fenwick.window_dirty = true
       Some((s.slot, s.cell_id))
     }
   }

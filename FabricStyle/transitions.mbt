@@ -7,8 +7,8 @@
 ///|
 priv struct NodeTransition {
   mut elapsed_ms : Double
-  duration_ms : Double
   delay_ms : Double
+  settle_ms : Double
   spring : (Double, Double, Double)?
   timing : TimingFn
   animate_colors : Bool
@@ -66,11 +66,13 @@ pub fn TransitionTracker::clear(self : TransitionTracker) -> Unit {
 }
 
 ///|
+#inline
 fn lerp_double(a : Double, b : Double, t : Double) -> Double {
   a + (b - a) * t
 }
 
 ///|
+#inline
 fn clamp01(v : Double) -> Double {
   if v < 0.0 {
     0.0
@@ -109,7 +111,7 @@ fn lerp_transform(a : Transform2D, b : Transform2D, t : Double) -> Transform2D {
 fn eval_transition_progress(
   elapsed_ms : Double,
   delay_ms : Double,
-  duration_ms : Double,
+  settle_ms : Double,
   spring : (Double, Double, Double)?,
   timing : TimingFn,
 ) -> (Double, Bool) {
@@ -118,27 +120,21 @@ fn eval_transition_progress(
     return (0.0, false)
   }
   match spring {
-    Some((stiffness, damping, mass)) => {
-      let m = if mass > 0.01 { mass } else { 1.0 }
-      let k = if stiffness > 0.1 { stiffness } else { 180.0 }
-      let c = if damping > 0.1 { damping } else { 20.0 }
-      let t_sec = active_ms / 1000.0
-      // Closed form in all three damping regimes; the settle time bounds an
-      // over-damped tail that the old 1.5 s cap used to cut mid-flight.
-      if t_sec >= spring_settle_sec(k, c, m) {
+    Some((stiffness, damping, mass)) =>
+      if active_ms >= settle_ms {
         (1.0, true)
       } else {
-        (spring_progress(k, c, m, t_sec), false)
+        let m = if mass > 0.01 { mass } else { 1.0 }
+        let k = if stiffness > 0.1 { stiffness } else { 180.0 }
+        let c = if damping > 0.1 { damping } else { 20.0 }
+        (spring_progress(k, c, m, active_ms / 1000.0), false)
       }
-    }
-    None => {
-      let dur = if duration_ms > 0.0 { duration_ms } else { 150.0 }
-      if active_ms >= dur {
+    None =>
+      if active_ms >= settle_ms {
         (1.0, true)
       } else {
-        (timing.eval(active_ms / dur), false)
+        (timing.eval(active_ms / settle_ms), false)
       }
-    }
   }
 }
 
@@ -263,7 +259,7 @@ pub fn TransitionTracker::sync_target(
         let (progress, done) = eval_transition_progress(
           existing.elapsed_ms,
           existing.delay_ms,
-          existing.duration_ms,
+          existing.settle_ms,
           existing.spring,
           existing.timing,
         )
@@ -300,18 +296,28 @@ pub fn TransitionTracker::sync_target(
     }
     return target
   }
+  let duration_ms = if spec.duration_ms > 0.0 {
+    spec.duration_ms
+  } else {
+    150.0
+  }
+  let settle_ms = match spec.spring {
+    Some((stiffness, damping, mass)) => {
+      let m = if mass > 0.01 { mass } else { 1.0 }
+      let k = if stiffness > 0.1 { stiffness } else { 180.0 }
+      let c = if damping > 0.1 { damping } else { 20.0 }
+      spring_settle_sec(k, c, m) * 1000.0
+    }
+    None => duration_ms
+  }
   let tr : NodeTransition = {
     elapsed_ms: 0.0,
-    duration_ms: if spec.duration_ms > 0.0 {
-      spec.duration_ms
-    } else {
-      150.0
-    },
     delay_ms: if spec.delay_ms > 0.0 {
       spec.delay_ms
     } else {
       0.0
     },
+    settle_ms,
     spring: spec.spring,
     timing: TimingFn::parse(target.transition_timing),
     animate_colors: anim_colors,
@@ -350,7 +356,7 @@ pub fn TransitionTracker::step(
     let (progress, done) = eval_transition_progress(
       tr.elapsed_ms,
       tr.delay_ms,
-      tr.duration_ms,
+      tr.settle_ms,
       tr.spring,
       tr.timing,
     )

@@ -32,6 +32,7 @@ pub(all) struct StyleOptValue {
 /// Model the reset-safe per-field diff used by `diff_visuals`: equal
 /// presence and payload (or both absent) is `Keep`; any difference is
 /// `Set(next)`, so a removed value resets instead of leaking the old one.
+#inline
 pub fn style_patch_diff(
   prev_has : Bool,
   prev_val : Int32,
@@ -66,6 +67,7 @@ pub fn style_patch_diff(
 ///|
 /// Apply one patch outcome onto the current optional-field state: `Set`
 /// replaces presence and payload wholesale (reset-safe), `Keep` preserves.
+#inline
 pub fn style_patch_apply(
   cur_has : Bool,
   cur_val : Int32,

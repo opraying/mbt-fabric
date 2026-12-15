@@ -200,7 +200,7 @@ fn[D : ToolkitDriver] NavAndOverlayController::start_motion(
   driver : D,
 ) -> Unit {
   self.apply_motion(motion, 0.0, driver)
-  self.transitions.push({ start_ms: None, duration_ms, motion, })
+  self.transitions.push({ start_ms: @double.not_a_number, duration_ms, motion, })
 }
 
 ///|
@@ -366,14 +366,14 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::tick_nav(
 ) -> Bool {
   self.nav_end_batch(driver)
   for tr in self.transitions {
-    if tr.start_ms is None {
-      tr.start_ms = Some(now_ms)
+    if tr.start_ms.is_nan() {
+      tr.start_ms = now_ms
     }
   }
   let mut i = 0
   while i < self.transitions.length() {
     let tr = self.transitions[i]
-    let start = tr.start_ms.unwrap_or(now_ms)
+    let start = if tr.start_ms.is_nan() { now_ms } else { tr.start_ms }
     let dur = if tr.duration_ms < 1.0 { 1.0 } else { tr.duration_ms }
     let p = (now_ms - start) / dur
     if p >= 1.0 {
@@ -385,38 +385,39 @@ pub fn[D : ToolkitDriver] NavAndOverlayController::tick_nav(
     }
   }
 
-  let leave_ids : Array[Int32] = []
-  for id, _ in self.leaving {
-    leave_ids.push(id)
-  }
-  for id in leave_ids {
-    guard self.leaving.get(id) is Some(lv) else { continue }
-    let start = match lv.start_ms {
-      Some(s) => s
-      None => {
-        lv.start_ms = Some(now_ms)
-        now_ms
-      }
+  if !self.leaving.is_empty() {
+    let leave_ids : Array[Int32] = Array(capacity=self.leaving.length())
+    for id, _ in self.leaving {
+      leave_ids.push(id)
     }
-    let p = (now_ms - start) / lv.duration_ms
-    if p >= 1.0 {
-      self.leaving.remove(id)
-      self.node_parents.remove(id)
-      if lv.destroy {
-        self.node_kinds.remove(id)
-        self.node_frames.remove(id)
-      }
-      driver.unmount_node(id, lv.destroy)
-    } else {
-      let e = nav_ease(p)
-      let f = self.node_frames.get(id).unwrap_or(lv.frame)
-      let tr = if lv.scale_out {
-        let s = 1.0 - 0.15 * e
-        Transform2D::scale(s, s)
+    for id in leave_ids {
+      guard self.leaving.get(id) is Some(lv) else { continue }
+      let start = if lv.start_ms.is_nan() {
+        lv.start_ms = now_ms
+        now_ms
       } else {
-        Transform2D::identity()
+        lv.start_ms
       }
-      self.commit_layout(driver, id, f, tr, 1.0 - e)
+      let p = (now_ms - start) / lv.duration_ms
+      if p >= 1.0 {
+        self.leaving.remove(id)
+        self.node_parents.remove(id)
+        if lv.destroy {
+          self.node_kinds.remove(id)
+          self.node_frames.remove(id)
+        }
+        driver.unmount_node(id, lv.destroy)
+      } else {
+        let e = nav_ease(p)
+        let f = self.node_frames.get(id).unwrap_or(lv.frame)
+        let tr = if lv.scale_out {
+          let s = 1.0 - 0.15 * e
+          Transform2D::scale(s, s)
+        } else {
+          Transform2D::identity()
+        }
+        self.commit_layout(driver, id, f, tr, 1.0 - e)
+      }
     }
   }
   self.wants_frames()

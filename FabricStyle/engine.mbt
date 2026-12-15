@@ -12,10 +12,18 @@ priv struct ParsedClassEntry {
   appearance_hint : Int32 // 0 = none, 1 = appearance-none (Styled), 2 = appearance-auto (System)
   has_window_inactive : Bool
   has_transition_layout : Bool
+  has_interactivity_decls : Bool
   tab_index : Int32?
   /// Small round-robin memo of finished `resolve` outputs (see `FinalMemo`).
   final_memo : Array[FinalMemo]
   mut final_memo_next : Int32
+}
+
+///|
+priv struct ResolvedCacheEntry {
+  resolved : @Tailwind.ResolvedStyle
+  class_props : @Tailwind.ClassProps
+  interactivity : InteractivityResolved
 }
 
 ///|
@@ -126,12 +134,12 @@ pub(all) struct ResolvedNodeStyle {
 pub struct StyleEngine {
   priv compiler : @Tailwind.TailwindCompiler
   priv mut design : @TailwindTokens.DesignSystemSpec
-  priv parsed_cache : Map[String, ParsedClassEntry]
-  priv resolved_cache : Map[
-    CacheKey,
-    (@Tailwind.ResolvedStyle, @Tailwind.ClassProps, InteractivityResolved),
-  ]
-  priv static_style_cache : Map[String, ResolvedNodeStyle]
+  priv mut parsed_cache : Map[String, ParsedClassEntry]
+  priv mut parsed_cache_old : Map[String, ParsedClassEntry]?
+  priv mut resolved_cache : Map[CacheKey, ResolvedCacheEntry]
+  priv mut resolved_cache_old : Map[CacheKey, ResolvedCacheEntry]?
+  priv mut static_style_cache : Map[String, ResolvedNodeStyle]
+  priv mut static_style_cache_old : Map[String, ResolvedNodeStyle]?
   /// Direct-mapped front cache over `parsed_cache` indexed by an O(1) sample of
   /// the class string, so repeated `resolve` calls skip the full-string hash and
   /// `to_owned` copy. Entries are verified by content before use and the table
@@ -155,6 +163,7 @@ fn make_empty_parsed_entry() -> ParsedClassEntry {
     appearance_hint: 0,
     has_window_inactive: false,
     has_transition_layout: false,
+    has_interactivity_decls: false,
     tab_index: None,
     final_memo: [],
     final_memo_next: 0,
@@ -174,8 +183,11 @@ pub fn StyleEngine::new(
     compiler: @Tailwind.TailwindCompiler::new(design=ds),
     design: ds,
     parsed_cache,
+    parsed_cache_old: None,
     resolved_cache: Map([]),
+    resolved_cache_old: None,
     static_style_cache: Map([]),
+    static_style_cache_old: None,
     parse_slots: FixedArray::make(parse_slot_count, None),
     empty_entry,
     design_version: 0,
@@ -207,12 +219,15 @@ pub fn StyleEngine::set_design(
   self.design_version += 1
   self.compiler.set_design(design)
   self.parsed_cache.clear()
+  self.parsed_cache_old = None
   self.empty_entry.final_memo.clear()
   self.empty_entry.final_memo_next = 0
   self.parsed_cache[""] = self.empty_entry
   self.parse_slots.fill(None)
   self.resolved_cache.clear()
+  self.resolved_cache_old = None
   self.static_style_cache.clear()
+  self.static_style_cache_old = None
 }
 
 ///|
@@ -248,6 +263,7 @@ fn StyleEngine::parse_entry(
 ///|
 /// O(1) slot index for the `parse_slots` front cache: length plus three sampled
 /// UTF-16 units (first, middle, last).
+#inline
 fn parse_slot_index(s : StringView) -> Int32 {
   let n = s.length()
   if n == 0 {
@@ -263,6 +279,7 @@ fn parse_slot_index(s : StringView) -> Int32 {
 ///|
 /// Content equality of `view` and `key` (identity short-cut when `view`
 /// spans the whole of `key`).
+#inline
 fn view_equals_key(view : StringView, key : String) -> Bool {
   let n = view.length()
   if n != key.length() {
@@ -300,7 +317,18 @@ fn StyleEngine::parse_entry_owned(
   let class_str = key[:]
   match self.parsed_cache.get(key) {
     Some(e) => return e
-    None => ()
+    None =>
+      match self.parsed_cache_old {
+        Some(old) =>
+          match old.get(key) {
+            Some(e) => {
+              self.store_parsed_cache(key, e)
+              return e
+            }
+            None => ()
+          }
+        None => ()
+      }
   }
   let mut has_transition_layout = false
   let mut appearance_hint = 0
@@ -358,6 +386,7 @@ fn StyleEngine::parse_entry_owned(
   }
   let has_window_inactive = (compiled.deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) !=
     0U
+  let has_interactivity_decls = compiled_has_interactivity_decls(compiled)
   let entry : ParsedClassEntry = {
     key,
     key_hash: key.hash(),
@@ -365,17 +394,119 @@ fn StyleEngine::parse_entry_owned(
     appearance_hint,
     has_window_inactive,
     has_transition_layout,
+    has_interactivity_decls,
     tab_index,
     final_memo: [],
     final_memo_next: 0,
   }
-  if self.parsed_cache.length() >= 4096 {
-    self.parsed_cache.clear()
+  self.store_parsed_cache(key, entry)
+  entry
+}
+
+///|
+fn StyleEngine::store_parsed_cache(
+  self : StyleEngine,
+  key : String,
+  entry : ParsedClassEntry,
+) -> Unit {
+  if self.parsed_cache.length() >= 2048 {
+    let recycled = match self.parsed_cache_old {
+      Some(m) => {
+        m.clear()
+        m
+      }
+      None => Map([])
+    }
+    self.parsed_cache_old = Some(self.parsed_cache)
+    self.parsed_cache = recycled
     self.parsed_cache[""] = self.empty_entry
     self.parse_slots.fill(None)
   }
   self.parsed_cache[key] = entry
-  entry
+}
+
+///|
+fn StyleEngine::get_static_style_cached(
+  self : StyleEngine,
+  key : String,
+) -> ResolvedNodeStyle? {
+  match self.static_style_cache.get(key) {
+    Some(v) => Some(v)
+    None =>
+      match self.static_style_cache_old {
+        Some(old) =>
+          match old.get(key) {
+            Some(v) => {
+              self.put_static_style_cached(key, v)
+              Some(v)
+            }
+            None => None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+fn StyleEngine::put_static_style_cached(
+  self : StyleEngine,
+  key : String,
+  v : ResolvedNodeStyle,
+) -> Unit {
+  if self.static_style_cache.length() >= 2048 {
+    let recycled = match self.static_style_cache_old {
+      Some(m) => {
+        m.clear()
+        m
+      }
+      None => Map([])
+    }
+    self.static_style_cache_old = Some(self.static_style_cache)
+    self.static_style_cache = recycled
+  }
+  self.static_style_cache[key] = v
+}
+
+///|
+fn StyleEngine::get_resolved_cached(
+  self : StyleEngine,
+  key : CacheKey,
+) -> ResolvedCacheEntry? {
+  match self.resolved_cache.get(key) {
+    Some(v) => Some(v)
+    None =>
+      match self.resolved_cache_old {
+        Some(old) =>
+          match old.get(key) {
+            Some(v) => {
+              self.put_resolved_cached(key, v)
+              Some(v)
+            }
+            None => None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+fn StyleEngine::put_resolved_cached(
+  self : StyleEngine,
+  key : CacheKey,
+  v : ResolvedCacheEntry,
+) -> Unit {
+  if self.resolved_cache.length() >= 1024 {
+    let recycled = match self.resolved_cache_old {
+      Some(m) => {
+        m.clear()
+        m
+      }
+      None => Map([])
+    }
+    self.resolved_cache_old = Some(self.resolved_cache)
+    self.resolved_cache = recycled
+  }
+  self.resolved_cache[key] = v
 }
 
 ///|
@@ -403,44 +534,9 @@ pub fn StyleEngine::tracked_states(
 }
 
 ///|
-/// Verified dependency-mask intersection: `true` iff some `TW_DEP_*` bit is
-/// set in both masks. Bit positions map ascending onto
-/// `@FabricKernel.style_mask_intersects` parameters `a0..b14`
-/// (DARK, WIDTH, HEIGHT, RTL, STATE, GROUP, POSITION, MOTION, THEME,
-/// CURRENT_COLOR, DATA, CONTAINER, PEER, SAFE_AREA, WINDOW_ACTIVE).
+#inline
 fn dep_mask_intersects(deps : UInt32, other : UInt32) -> Bool {
-  @FabricKernel.style_mask_intersects(
-    (deps & @Tailwind.TW_DEP_DARK) != 0U,
-    (other & @Tailwind.TW_DEP_DARK) != 0U,
-    (deps & @Tailwind.TW_DEP_WIDTH) != 0U,
-    (other & @Tailwind.TW_DEP_WIDTH) != 0U,
-    (deps & @Tailwind.TW_DEP_HEIGHT) != 0U,
-    (other & @Tailwind.TW_DEP_HEIGHT) != 0U,
-    (deps & @Tailwind.TW_DEP_RTL) != 0U,
-    (other & @Tailwind.TW_DEP_RTL) != 0U,
-    (deps & @Tailwind.TW_DEP_STATE) != 0U,
-    (other & @Tailwind.TW_DEP_STATE) != 0U,
-    (deps & @Tailwind.TW_DEP_GROUP) != 0U,
-    (other & @Tailwind.TW_DEP_GROUP) != 0U,
-    (deps & @Tailwind.TW_DEP_POSITION) != 0U,
-    (other & @Tailwind.TW_DEP_POSITION) != 0U,
-    (deps & @Tailwind.TW_DEP_MOTION) != 0U,
-    (other & @Tailwind.TW_DEP_MOTION) != 0U,
-    (deps & @Tailwind.TW_DEP_THEME) != 0U,
-    (other & @Tailwind.TW_DEP_THEME) != 0U,
-    (deps & @Tailwind.TW_DEP_CURRENT_COLOR) != 0U,
-    (other & @Tailwind.TW_DEP_CURRENT_COLOR) != 0U,
-    (deps & @Tailwind.TW_DEP_DATA) != 0U,
-    (other & @Tailwind.TW_DEP_DATA) != 0U,
-    (deps & @Tailwind.TW_DEP_CONTAINER) != 0U,
-    (other & @Tailwind.TW_DEP_CONTAINER) != 0U,
-    (deps & @Tailwind.TW_DEP_PEER) != 0U,
-    (other & @Tailwind.TW_DEP_PEER) != 0U,
-    (deps & @Tailwind.TW_DEP_SAFE_AREA) != 0U,
-    (other & @Tailwind.TW_DEP_SAFE_AREA) != 0U,
-    (deps & @Tailwind.TW_DEP_WINDOW_ACTIVE) != 0U,
-    (other & @Tailwind.TW_DEP_WINDOW_ACTIVE) != 0U,
-  )
+  (deps & other & DYNAMIC_DEPS_MASK) != 0U
 }
 
 ///|
@@ -481,6 +577,42 @@ pub fn StyleEngine::should_restyle(
 }
 
 ///|
+fn inherited_diff_deps(
+  prev : InheritedContext,
+  next : InheritedContext,
+) -> UInt32 {
+  if physical_equal(prev, next) {
+    return 0U
+  }
+  let mut dirty = 0U
+  if prev.dark != next.dark {
+    dirty = dirty | @Tailwind.TW_DEP_DARK
+  }
+  if prev.viewport_w != next.viewport_w {
+    dirty = dirty | @Tailwind.TW_DEP_WIDTH
+  }
+  if prev.viewport_h != next.viewport_h {
+    dirty = dirty | @Tailwind.TW_DEP_HEIGHT
+  }
+  if prev.container_w != next.container_w {
+    dirty = dirty | @Tailwind.TW_DEP_CONTAINER
+  }
+  if prev.rtl != next.rtl {
+    dirty = dirty | @Tailwind.TW_DEP_RTL
+  }
+  if prev.reduce_motion != next.reduce_motion {
+    dirty = dirty | @Tailwind.TW_DEP_MOTION
+  }
+  if prev.text_color.to_u32() != next.text_color.to_u32() {
+    dirty = dirty | @Tailwind.TW_DEP_CURRENT_COLOR
+  }
+  if prev.safe_area != next.safe_area {
+    dirty = dirty | @Tailwind.TW_DEP_SAFE_AREA
+  }
+  dirty
+}
+
+///|
 /// Fast O(1) filter determining whether `class_str` needs re-evaluation when
 /// transitioning from `prev` to `next` `InheritedContext` / `StyleContext`
 /// (including `safe_area`, dark mode, viewport/container breakpoints, RTL,
@@ -493,36 +625,15 @@ pub fn StyleEngine::should_restyle_context(
   states~ : UInt32 = 0U,
   position~ : UInt32 = 0U,
 ) -> Bool {
-  let prev_ctx : @Tailwind.TwContext = {
-    ..@Tailwind.TwContext::default(),
-    dark: prev.dark,
-    window_width: prev.viewport_w,
-    window_height: prev.viewport_h,
-    container_width: prev.container_w,
-    rtl: prev.rtl,
-    reduce_motion: prev.reduce_motion,
-    states,
-    position,
-    current_color: prev.text_color.to_u32(),
-    safe_area: prev.safe_area,
+  ignore(states)
+  ignore(position)
+  if class_str.is_empty() {
+    return false
   }
-  let next_ctx : @Tailwind.TwContext = {
-    ..@Tailwind.TwContext::default(),
-    dark: next.dark,
-    window_width: next.viewport_w,
-    window_height: next.viewport_h,
-    container_width: next.container_w,
-    rtl: next.rtl,
-    reduce_motion: next.reduce_motion,
-    states,
-    position,
-    current_color: next.text_color.to_u32(),
-    safe_area: next.safe_area,
+  let entry = self.parse_entry(class_str)
+  if prev.window_active != next.window_active && entry.has_window_inactive {
+    return true
   }
-  self.should_restyle(
-    class_str,
-    prev_ctx,
-    next_ctx,
-    window_active_changed=prev.window_active != next.window_active,
-  )
+  let diff = inherited_diff_deps(prev, next)
+  dep_mask_intersects(entry.compiled.deps, diff)
 }

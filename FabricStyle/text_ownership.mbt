@@ -123,7 +123,7 @@ fn apply_patch_own_text_mask(
 pub fn StyleEngine::own_text_mask(
   self : StyleEngine,
   class_str : StringView,
-  inherited~ : InheritedContext = InheritedContext::default(),
+  inherited~ : InheritedContext = get_default_inherited_context(),
   states~ : UInt32 = 0U,
   position~ : UInt32 = 0U,
 ) -> Int32 {
@@ -136,7 +136,7 @@ pub fn StyleEngine::own_text_mask(
   let tw_states = (effective_states & STATE_WINDOW_INACTIVE.lnot()) |
     (if effective_window_active { 0U } else { STATE_WINDOW_INACTIVE })
   let tw_ctx : @Tailwind.TwContext = {
-    ..@Tailwind.TwContext::default(),
+    ..get_default_tw_context(),
     dark: inherited.dark,
     window_width: inherited.viewport_w,
     window_height: inherited.viewport_h,

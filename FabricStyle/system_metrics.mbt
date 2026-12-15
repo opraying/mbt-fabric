@@ -159,5 +159,5 @@ pub fn StyleEngine::compile(
   self : StyleEngine,
   class_str : StringView,
 ) -> @Tailwind.CompiledClassList {
-  self.compiler.compile(class_str.to_owned())
+  self.compiler.compile(class_str)
 }

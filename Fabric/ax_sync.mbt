@@ -288,7 +288,8 @@ pub fn AxTreeSynchronizer::set_node(
   spec : AxDesired,
 ) -> Unit {
   self.desired.set(id, spec)
-  if !self.dirty.contains(id) {
+  let n = self.dirty.length()
+  if n == 0 || (self.dirty[n - 1] != id && !self.dirty.contains(id)) {
     self.dirty.push(id)
   }
 }
@@ -343,116 +344,134 @@ pub fn AxTreeSynchronizer::handle_ax_action(
 }
 
 ///|
+fn[D : ToolkitDriver] AxTreeSynchronizer::flush_one(
+  self : AxTreeSynchronizer,
+  id : Int32,
+  driver : D,
+) -> Int32 {
+  let d = match self.desired.get(id) {
+    Some(v) => v
+    None => return 0
+  }
+  let role = resolve_ax_role(d)
+  let element_on = role != AxNone && !d.hidden
+  let (resolved_label, resolved_value) = spec_ax_label_and_value(
+    role,
+    d.label,
+    d.value,
+    d.checked,
+    d.pressed,
+  )
+  let actions_fp = ax_actions_fingerprint(d.actions)
+  let next : AxAppliedSnapshot = {
+    element_on,
+    role,
+    label: resolved_label,
+    hint: d.hint,
+    identifier: d.identifier,
+    disabled: d.disabled,
+    selected: d.selected,
+    expanded: d.expanded,
+    busy: d.busy,
+    checked: d.checked,
+    pressed: d.pressed,
+    current: d.current,
+    value: resolved_value,
+    level: d.level,
+    live_region: d.live_region,
+    focusable: d.focusable,
+    hidden: d.hidden,
+    actions_fp,
+  }
+  match self.applied.get(id) {
+    Some(prev) => {
+      if prev == next {
+        self.skipped_calls += 1
+        return 0
+      }
+      let changes = compute_change_kinds(prev, next)
+      self.applied.set(id, next)
+      self.sync_calls += 1
+      if next.live_region > 0 && next.value != prev.value {
+        match next.value {
+          AxTextValue(t) if t.length() > 0 =>
+            self.announce(t, live_region=next.live_region)
+          _ => ()
+        }
+      }
+      driver.sync_ax_node(id, {
+        element_on: next.element_on,
+        role: next.role,
+        label: next.label,
+        hint: next.hint,
+        identifier: next.identifier,
+        disabled: next.disabled,
+        selected: next.selected,
+        expanded: next.expanded,
+        busy: next.busy,
+        checked: next.checked,
+        pressed: next.pressed,
+        current: next.current,
+        value: next.value,
+        level: next.level,
+        live_region: next.live_region,
+        focusable: next.focusable,
+        hidden: next.hidden,
+        actions: d.actions,
+        changes,
+      })
+      1
+    }
+    None => {
+      self.applied.set(id, next)
+      self.sync_calls += 1
+      driver.sync_ax_node(id, {
+        element_on: next.element_on,
+        role: next.role,
+        label: next.label,
+        hint: next.hint,
+        identifier: next.identifier,
+        disabled: next.disabled,
+        selected: next.selected,
+        expanded: next.expanded,
+        busy: next.busy,
+        checked: next.checked,
+        pressed: next.pressed,
+        current: next.current,
+        value: next.value,
+        level: next.level,
+        live_region: next.live_region,
+        focusable: next.focusable,
+        hidden: next.hidden,
+        actions: d.actions,
+        changes: [],
+      })
+      1
+    }
+  }
+}
+
+///|
 /// Diff all dirty AX nodes against `applied` snapshots and emit minimal
 /// `ToolkitDriver::sync_ax_node` updates.
 pub fn[D : ToolkitDriver] AxTreeSynchronizer::flush(
   self : AxTreeSynchronizer,
   driver : D,
 ) -> Int32 {
+  let n = self.dirty.length()
+  if n == 0 {
+    return 0
+  }
+  if n == 1 {
+    let id = self.dirty[0]
+    self.dirty.clear()
+    return self.flush_one(id, driver)
+  }
   let ids = self.dirty.copy()
   self.dirty.clear()
   let mut emitted = 0
   for id in ids {
-    let d = match self.desired.get(id) {
-      Some(v) => v
-      None => continue
-    }
-    let role = resolve_ax_role(d)
-    let element_on = role != AxNone && !d.hidden
-    let (resolved_label, resolved_value) = spec_ax_label_and_value(
-      role,
-      d.label,
-      d.value,
-      d.checked,
-      d.pressed,
-    )
-    let actions_fp = ax_actions_fingerprint(d.actions)
-    let next : AxAppliedSnapshot = {
-      element_on,
-      role,
-      label: resolved_label,
-      hint: d.hint,
-      identifier: d.identifier,
-      disabled: d.disabled,
-      selected: d.selected,
-      expanded: d.expanded,
-      busy: d.busy,
-      checked: d.checked,
-      pressed: d.pressed,
-      current: d.current,
-      value: resolved_value,
-      level: d.level,
-      live_region: d.live_region,
-      focusable: d.focusable,
-      hidden: d.hidden,
-      actions_fp,
-    }
-    match self.applied.get(id) {
-      Some(prev) => {
-        if prev == next {
-          self.skipped_calls += 1
-          continue
-        }
-        let changes = compute_change_kinds(prev, next)
-        self.applied.set(id, next)
-        self.sync_calls += 1
-        emitted += 1
-        if next.live_region > 0 && next.value != prev.value {
-          match next.value {
-            AxTextValue(t) if t.length() > 0 =>
-              self.announce(t, live_region=next.live_region)
-            _ => ()
-          }
-        }
-        driver.sync_ax_node(id, {
-          element_on: next.element_on,
-          role: next.role,
-          label: next.label,
-          hint: next.hint,
-          identifier: next.identifier,
-          disabled: next.disabled,
-          selected: next.selected,
-          expanded: next.expanded,
-          busy: next.busy,
-          checked: next.checked,
-          pressed: next.pressed,
-          current: next.current,
-          value: next.value,
-          level: next.level,
-          live_region: next.live_region,
-          focusable: next.focusable,
-          hidden: next.hidden,
-          actions: d.actions,
-          changes,
-        })
-      }
-      None => {
-        self.applied.set(id, next)
-        self.sync_calls += 1
-        emitted += 1
-        driver.sync_ax_node(id, {
-          element_on: next.element_on,
-          role: next.role,
-          label: next.label,
-          hint: next.hint,
-          identifier: next.identifier,
-          disabled: next.disabled,
-          selected: next.selected,
-          expanded: next.expanded,
-          busy: next.busy,
-          checked: next.checked,
-          pressed: next.pressed,
-          current: next.current,
-          value: next.value,
-          level: next.level,
-          live_region: next.live_region,
-          focusable: next.focusable,
-          hidden: next.hidden,
-          actions: d.actions,
-          changes: [],
-        })
-      }
-    }
+    emitted += self.flush_one(id, driver)
   }
   emitted
 }

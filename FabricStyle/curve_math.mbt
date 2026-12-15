@@ -83,9 +83,17 @@ pub fn spring_settle_sec(
 }
 
 ///|
+#inline
 fn bezier_axis(p1 : Double, p2 : Double, s : Double) -> Double {
   let u = 1.0 - s
   3.0 * u * u * s * p1 + 3.0 * u * s * s * p2 + s * s * s
+}
+
+///|
+#inline
+fn bezier_axis_deriv(p1 : Double, p2 : Double, s : Double) -> Double {
+  let u = 1.0 - s
+  3.0 * u * u * p1 + 6.0 * u * s * (p2 - p1) + 3.0 * s * s * (1.0 - p2)
 }
 
 ///|
@@ -105,15 +113,48 @@ pub fn cubic_bezier_progress(
   }
   let mut lo = 0.0
   let mut hi = 1.0
-  for _i in 0..<40 {
-    let mid = (lo + hi) * 0.5
-    if bezier_axis(x1, x2, mid) < x {
-      lo = mid
+  let mut s = x
+  // 6 safeguarded Newton-Raphson iterations before bisection fallback
+  for _i in 0..<6 {
+    let bx = bezier_axis(x1, x2, s)
+    let err = bx - x
+    if err.abs() <= 1.0e-12 {
+      return bezier_axis(y1, y2, s)
+    }
+    if err < 0.0 {
+      lo = s
     } else {
-      hi = mid
+      hi = s
+    }
+    let d = bezier_axis_deriv(x1, x2, s)
+    if d.abs() < 1.0e-6 {
+      s = (lo + hi) * 0.5
+    } else {
+      let next = s - err / d
+      if next > lo && next < hi {
+        s = next
+      } else {
+        s = (lo + hi) * 0.5
+      }
     }
   }
-  bezier_axis(y1, y2, (lo + hi) * 0.5)
+  for _i in 0..<34 {
+    if hi - lo <= 1.0e-12 {
+      break
+    }
+    let bx = bezier_axis(x1, x2, s)
+    let err = bx - x
+    if err.abs() <= 1.0e-12 {
+      return bezier_axis(y1, y2, s)
+    }
+    if err < 0.0 {
+      lo = s
+    } else {
+      hi = s
+    }
+    s = (lo + hi) * 0.5
+  }
+  bezier_axis(y1, y2, s)
 }
 
 ///|
@@ -132,14 +173,16 @@ fn parse_css_number(s : StringView) -> Double? {
   if t.is_empty() {
     return None
   }
-  let padded : String = if t.has_prefix(".") {
-    "0" + t.to_owned()
-  } else if t.has_prefix("-.") {
-    "-0" + t.to_owned().replace(old="-", new="")
-  } else {
-    t.to_owned()
+  if t.has_prefix(".") {
+    let padded = "0" + t.to_owned()
+    return Some(@string.parse_double(padded[:])) catch { _ => None }
   }
-  Some(@string.parse_double(padded)) catch {
+  if t.has_prefix("-.") {
+    let rest = t[2:]
+    let padded = "-0." + rest.to_owned()
+    return Some(@string.parse_double(padded[:])) catch { _ => None }
+  }
+  Some(@string.parse_double(t)) catch {
     _ => None
   }
 }
@@ -151,48 +194,55 @@ fn parse_css_number(s : StringView) -> Double? {
 /// fall back to `Default`.
 pub fn TimingFn::parse(raw : String?) -> TimingFn {
   guard raw is Some(s) else { return Default }
-  let t = s.trim().to_owned()
-  if t == "linear" || t == "ease-linear" {
+  let t = s.trim()
+  if sv_eq(t, "linear") || sv_eq(t, "ease-linear") {
     return Linear
   }
-  if t == "ease" {
+  if sv_eq(t, "ease") {
     return Bezier(0.25, 0.1, 0.25, 1.0)
   }
-  if t == "ease-in" {
+  if sv_eq(t, "ease-in") {
     return Bezier(0.42, 0.0, 1.0, 1.0)
   }
-  if t == "ease-out" {
+  if sv_eq(t, "ease-out") {
     return Bezier(0.0, 0.0, 0.58, 1.0)
   }
-  if t == "ease-in-out" {
+  if sv_eq(t, "ease-in-out") {
     return Bezier(0.42, 0.0, 0.58, 1.0)
   }
-  if t.has_prefix("cubic-bezier(") && t.has_suffix(")") {
-    let inner = t.replace(old="cubic-bezier(", new="").replace(old=")", new="")
-    let nums : Array[Double] = []
-    for part in inner.split(",") {
-      match parse_css_number(part) {
-        Some(v) => nums.push(v)
-        None => return Default
+  match t.strip_prefix("cubic-bezier(") {
+    Some(after_l) =>
+      match after_l.strip_suffix(")") {
+        Some(inner) => {
+          let mut count = 0
+          let mut n0 = 0.0
+          let mut n1 = 0.0
+          let mut n2 = 0.0
+          let mut n3 = 0.0
+          for part in inner.split(",") {
+            match parse_css_number(part) {
+              Some(v) => {
+                match count {
+                  0 => n0 = v
+                  1 => n1 = v
+                  2 => n2 = v
+                  3 => n3 = v
+                  _ => return Default
+                }
+                count += 1
+              }
+              None => return Default
+            }
+          }
+          if count == 4 {
+            let x1 = if n0 < 0.0 { 0.0 } else if n0 > 1.0 { 1.0 } else { n0 }
+            let x2 = if n2 < 0.0 { 0.0 } else if n2 > 1.0 { 1.0 } else { n2 }
+            return Bezier(x1, n1, x2, n3)
+          }
+        }
+        None => ()
       }
-    }
-    if nums.length() == 4 {
-      let x1 = if nums[0] < 0.0 {
-        0.0
-      } else if nums[0] > 1.0 {
-        1.0
-      } else {
-        nums[0]
-      }
-      let x2 = if nums[2] < 0.0 {
-        0.0
-      } else if nums[2] > 1.0 {
-        1.0
-      } else {
-        nums[2]
-      }
-      return Bezier(x1, nums[1], x2, nums[3])
-    }
+    None => ()
   }
   Default
 }

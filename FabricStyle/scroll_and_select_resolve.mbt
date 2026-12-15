@@ -122,32 +122,24 @@ fn apply_snap_type_css_into(cur : ScrollStyleBuf, raw : StringView) -> Unit {
       return
     }
   }
-  match s.to_owned() {
-    "x" | "x proximity" => {
-      cur.snap_axis = X
-      cur.snap_strictness = Proximity
-    }
-    "x mandatory" => {
-      cur.snap_axis = X
-      cur.snap_strictness = Mandatory
-    }
-    "y" | "y proximity" => {
-      cur.snap_axis = Y
-      cur.snap_strictness = Proximity
-    }
-    "y mandatory" => {
-      cur.snap_axis = Y
-      cur.snap_strictness = Mandatory
-    }
-    "both" | "both proximity" => {
-      cur.snap_axis = Both
-      cur.snap_strictness = Proximity
-    }
-    "both mandatory" => {
-      cur.snap_axis = Both
-      cur.snap_strictness = Mandatory
-    }
-    _ => ()
+  if sv_eq(s, "x") || sv_eq(s, "x proximity") {
+    cur.snap_axis = X
+    cur.snap_strictness = Proximity
+  } else if sv_eq(s, "x mandatory") {
+    cur.snap_axis = X
+    cur.snap_strictness = Mandatory
+  } else if sv_eq(s, "y") || sv_eq(s, "y proximity") {
+    cur.snap_axis = Y
+    cur.snap_strictness = Proximity
+  } else if sv_eq(s, "y mandatory") {
+    cur.snap_axis = Y
+    cur.snap_strictness = Mandatory
+  } else if sv_eq(s, "both") || sv_eq(s, "both proximity") {
+    cur.snap_axis = Both
+    cur.snap_strictness = Proximity
+  } else if sv_eq(s, "both mandatory") {
+    cur.snap_axis = Both
+    cur.snap_strictness = Mandatory
   }
 }
 
@@ -329,20 +321,91 @@ fn apply_compiled_interactivity_list(
 }
 
 ///|
+fn compiled_has_interactivity_decls(
+  compiled : @Tailwind.CompiledClassList,
+) -> Bool {
+  for rule in compiled.rules {
+    for decl in rule.decls {
+      match decl {
+        @Tailwind.TwDecl::SetCursor(_)
+        | @Tailwind.TwDecl::SetPointerEvents(_)
+        | @Tailwind.TwDecl::SetUserSelectMode(_)
+        | @Tailwind.TwDecl::SetUserSelect(_) => return true
+        @Tailwind.TwDecl::SetCssProp(prop, _) =>
+          match prop {
+            "cursor"
+            | "pointer-events"
+            | "touch-action"
+            | "user-select"
+            | "scroll-behavior"
+            | "--tw-scroll-snap-strictness"
+            | "scroll-snap-type"
+            | "scroll-snap-align"
+            | "scroll-snap-stop"
+            | "overscroll-behavior"
+            | "overscroll-behavior-x"
+            | "overscroll-behavior-y" => return true
+            _ =>
+              if prop.has_prefix("scroll-padding") ||
+                prop.has_prefix("scroll-margin") {
+                return true
+              }
+          }
+        _ => ()
+      }
+    }
+  }
+  false
+}
+
+///|
 fn resolve_interactivity_entries(
   base_entry : ParsedClassEntry?,
   user_entry : ParsedClassEntry,
   tw_ctx : @Tailwind.TwContext,
   rtl : Bool,
 ) -> InteractivityResolved {
+  let tab_index = match user_entry.tab_index {
+    Some(_) as ti => ti
+    None =>
+      match base_entry {
+        Some(be) => be.tab_index
+        None => None
+      }
+  }
+  let base_has = match base_entry {
+    Some(be) => be.has_interactivity_decls
+    None => false
+  }
+  if !user_entry.has_interactivity_decls && !base_has {
+    let def_inter = get_default_interactivity_resolved()
+    return match tab_index {
+      None => def_inter
+      Some(_) => { ..def_inter, tab_index, }
+    }
+  }
   let user_select : Ref[UserSelectMode] = { val: Default, }
   let scroll = ScrollStyleBuf::default()
   let touch_action : Ref[TouchActionSpec] = { val: TouchActionSpec::default(), }
   let pointer_events : Ref[PointerEventsMode?] = { val: None, }
   let cursor : Ref[CursorMode?] = { val: None, }
   if base_entry is Some(be) {
+    if be.has_interactivity_decls {
+      apply_compiled_interactivity_list(
+        be.compiled,
+        tw_ctx,
+        rtl,
+        user_select,
+        scroll,
+        touch_action,
+        pointer_events,
+        cursor,
+      )
+    }
+  }
+  if user_entry.has_interactivity_decls {
     apply_compiled_interactivity_list(
-      be.compiled,
+      user_entry.compiled,
       tw_ctx,
       rtl,
       user_select,
@@ -351,24 +414,6 @@ fn resolve_interactivity_entries(
       pointer_events,
       cursor,
     )
-  }
-  apply_compiled_interactivity_list(
-    user_entry.compiled,
-    tw_ctx,
-    rtl,
-    user_select,
-    scroll,
-    touch_action,
-    pointer_events,
-    cursor,
-  )
-  let tab_index = match user_entry.tab_index {
-    Some(_) as ti => ti
-    None =>
-      match base_entry {
-        Some(be) => be.tab_index
-        None => None
-      }
   }
   {
     user_select: user_select.val,

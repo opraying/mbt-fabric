@@ -45,6 +45,7 @@ priv struct PrepTask {
   mut cancelled : Bool
   mut active : Bool
   mut starved : Bool
+  mut stepped_this_frame : Bool
   current_generation : () -> Int64
   owner_alive : () -> Bool
   run_step : () -> TaskRunOutcome
@@ -84,6 +85,12 @@ pub struct FrameBudgetScheduler {
   priv mut total_gone : Int64
   priv mut total_over_limit : Int64
   priv mut total_starved_promoted : Int64
+  priv mut run_steps : Int32
+  priv mut run_superseded : Int32
+  priv mut run_cancelled : Int32
+  priv mut run_gone : Int32
+  priv mut run_over_limit : Int32
+  priv mut run_completed : Int32
 }
 
 ///|
@@ -107,6 +114,12 @@ pub fn FrameBudgetScheduler::new(
     total_gone: 0L,
     total_over_limit: 0L,
     total_starved_promoted: 0L,
+    run_steps: 0,
+    run_superseded: 0,
+    run_cancelled: 0,
+    run_gone: 0,
+    run_over_limit: 0,
+    run_completed: 0,
   }
 }
 
@@ -250,6 +263,7 @@ pub fn[T] FrameBudgetScheduler::enqueue(
     cancelled: false,
     active: true,
     starved: false,
+    stepped_this_frame: false,
     current_generation,
     owner_alive,
     run_step: fn() {
@@ -287,26 +301,25 @@ fn FrameBudgetScheduler::finalize_end(
   self : FrameBudgetScheduler,
   task : PrepTask,
   reason : PrepEnd,
-  report_counts : Array[Int32],
 ) -> Unit {
   task.active = false
   task.starved = false
   match reason {
     Superseded => {
       self.total_superseded += 1L
-      report_counts[1] += 1
+      self.run_superseded += 1
     }
     Cancelled => {
       self.total_cancelled += 1L
-      report_counts[2] += 1
+      self.run_cancelled += 1
     }
     Gone => {
       self.total_gone += 1L
-      report_counts[3] += 1
+      self.run_gone += 1
     }
     OverLimit => {
       self.total_over_limit += 1L
-      report_counts[4] += 1
+      self.run_over_limit += 1
     }
   }
   (task.notify_end)(reason)
@@ -316,50 +329,48 @@ fn FrameBudgetScheduler::finalize_end(
 fn FrameBudgetScheduler::try_step_task(
   self : FrameBudgetScheduler,
   idx : Int32,
-  stepped_this_frame : Array[Bool],
-  report_counts : Array[Int32],
 ) -> Bool {
   let task = self.tasks[idx]
   if !task.active {
     return false
   }
   if task.cancelled {
-    self.finalize_end(task, Cancelled, report_counts)
+    self.finalize_end(task, Cancelled)
     return false
   }
   if !(task.owner_alive)() {
-    self.finalize_end(task, Gone, report_counts)
+    self.finalize_end(task, Gone)
     return false
   }
   if (task.current_generation)() != task.generation {
-    self.finalize_end(task, Superseded, report_counts)
+    self.finalize_end(task, Superseded)
     return false
   }
   // Proved saturation (`runtime_steps_remaining`): `0` remaining iff a
   // bounded task has already taken `max_steps` steps (`-1` = unlimited).
   if @FabricKernel.runtime_steps_remaining(task.max_steps, task.steps_taken) ==
     0 {
-    self.finalize_end(task, OverLimit, report_counts)
+    self.finalize_end(task, OverLimit)
     return false
   }
   task.starved = false
   task.steps_taken += 1
-  stepped_this_frame[idx] = true
+  task.stepped_this_frame = true
   self.total_steps += 1L
-  report_counts[0] += 1
+  self.run_steps += 1
   match (task.run_step)() {
     OutcomeMore =>
       if @FabricKernel.runtime_steps_remaining(task.max_steps, task.steps_taken) ==
         0 {
-        self.finalize_end(task, OverLimit, report_counts)
+        self.finalize_end(task, OverLimit)
       }
     OutcomeReady => {
       task.active = false
       task.starved = false
       self.total_completed += 1L
-      report_counts[5] += 1
+      self.run_completed += 1
     }
-    OutcomeEnded(reason) => self.finalize_end(task, reason, report_counts)
+    OutcomeEnded(reason) => self.finalize_end(task, reason)
   }
   true
 }
@@ -376,16 +387,7 @@ fn FrameBudgetScheduler::compact_inactive(self : FrameBudgetScheduler) -> Unit {
   if !has_inactive {
     return
   }
-  let kept : Array[PrepTask] = []
-  for t in self.tasks {
-    if t.active {
-      kept.push(t)
-    }
-  }
-  self.tasks.clear()
-  for t in kept {
-    self.tasks.push(t)
-  }
+  self.tasks.retain(fn(t) { t.active })
   let n = self.tasks.length()
   if n == 0 {
     self.rr_cursor = 0
@@ -428,9 +430,15 @@ pub fn FrameBudgetScheduler::run_frame(
       budget_exhausted: false,
     }
   }
-  // report_counts: [0]=steps, [1]=superseded, [2]=cancelled, [3]=gone, [4]=over_limit, [5]=completed
-  let report_counts : Array[Int32] = [0, 0, 0, 0, 0, 0]
-  let stepped_this_frame : Array[Bool] = Array::make(n, false)
+  self.run_steps = 0
+  self.run_superseded = 0
+  self.run_cancelled = 0
+  self.run_gone = 0
+  self.run_over_limit = 0
+  self.run_completed = 0
+  for t in self.tasks {
+    t.stepped_this_frame = false
+  }
   let mut starved_promoted = 0
 
   // Phase 1: Anti-starvation pass — give previously starved lanes 1 catch-up step first.
@@ -442,7 +450,7 @@ pub fn FrameBudgetScheduler::run_frame(
     checked += 1
     let t = self.tasks[idx]
     if t.active && t.starved {
-      if self.try_step_task(idx, stepped_this_frame, report_counts) {
+      if self.try_step_task(idx) {
         starved_promoted += 1
         self.total_starved_promoted += 1L
       }
@@ -476,9 +484,7 @@ pub fn FrameBudgetScheduler::run_frame(
       scan += 1
       let t = self.tasks[idx]
       if t.active && t.priority == best_priority {
-        let did_step = self.try_step_task(
-          idx, stepped_this_frame, report_counts,
-        )
+        let did_step = self.try_step_task(idx)
         self.rr_cursor = cur
         if did_step {
           stepped_any = true
@@ -512,7 +518,7 @@ pub fn FrameBudgetScheduler::run_frame(
   for i in 0..<n {
     let t = self.tasks[i]
     if t.active {
-      if !stepped_this_frame[i] {
+      if !t.stepped_this_frame {
         t.starved = true
       }
       if t.starved {
@@ -524,12 +530,12 @@ pub fn FrameBudgetScheduler::run_frame(
   let elapsed_ms = ((self.clock)() - start_ms).max(0.0)
   self.compact_inactive()
   {
-    steps_executed: report_counts[0],
-    completed_count: report_counts[5],
-    superseded_count: report_counts[1],
-    cancelled_count: report_counts[2],
-    gone_count: report_counts[3],
-    over_limit_count: report_counts[4],
+    steps_executed: self.run_steps,
+    completed_count: self.run_completed,
+    superseded_count: self.run_superseded,
+    cancelled_count: self.run_cancelled,
+    gone_count: self.run_gone,
+    over_limit_count: self.run_over_limit,
     starved_promoted,
     starved_remaining,
     elapsed_ms,

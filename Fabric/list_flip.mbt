@@ -71,66 +71,90 @@ pub fn[K : Eq + Hash] classify_flip_quiet(
   showing : ArrayView[K],
   mutated_keys~ : ArrayView[K] = [],
 ) -> FlipQuietKind {
-  let span_keys : Map[K, Bool] = Map(
+  if before_showing.is_empty() && showing.is_empty() {
+    return QuietDelta
+  }
+  // Single state bitmask map: bit 1 = in span, bit 2 = seen in before,
+  // bit 4 = seen in after, bit 8 = mutated.
+  let state : Map[K, Int32] = Map(
     [],
     capacity=before_showing.length() + showing.length(),
   )
+  let mut span_count = 0
   for k in before_showing {
-    span_keys.set(k, true)
+    if !state.contains(k) {
+      state.set(k, 1)
+      span_count += 1
+    }
   }
   for k in showing {
-    span_keys.set(k, true)
+    if !state.contains(k) {
+      state.set(k, 1)
+      span_count += 1
+    }
   }
-  if span_keys.is_empty() {
+  if span_count == 0 {
     return QuietDelta
   }
 
-  let mut has_mutated = false
-  let mutated_set : Map[K, Bool] = if mutated_keys.is_empty() {
-    Map([])
-  } else {
-    has_mutated = true
-    let m : Map[K, Bool] = Map([], capacity=mutated_keys.length())
+  let has_mutated = !mutated_keys.is_empty()
+  if has_mutated {
     for k in mutated_keys {
-      if span_keys.contains(k) {
-        return QuietReset
+      match state.get(k) {
+        Some(v) => {
+          if (v & 1) != 0 {
+            return QuietReset
+          }
+          state.set(k, v | 8)
+        }
+        None => state.set(k, 8)
       }
-      m.set(k, true)
     }
-    m
   }
 
-  let found_before : Map[K, Bool] = Map([], capacity=span_keys.length())
+  let mut before_hits = 0
   let mut before_lo = -1
   let mut before_hi = -1
   for i in 0..<before_keys.length() {
     let k = before_keys[i]
-    if span_keys.contains(k) {
-      found_before.set(k, true)
-      if before_lo < 0 {
-        before_lo = i
+    match state.get(k) {
+      Some(v) if (v & 1) != 0 => {
+        if (v & 2) == 0 {
+          state.set(k, v | 2)
+          before_hits += 1
+        }
+        if before_lo < 0 {
+          before_lo = i
+        }
+        before_hi = i
       }
-      before_hi = i
+      _ => ()
     }
   }
-  if found_before.length() != span_keys.length() || before_lo < 0 {
+  if before_hits != span_count || before_lo < 0 {
     return QuietReset
   }
 
-  let found_after : Map[K, Bool] = Map([], capacity=span_keys.length())
+  let mut after_hits = 0
   let mut after_lo = -1
   let mut after_hi = -1
   for i in 0..<after_keys.length() {
     let k = after_keys[i]
-    if span_keys.contains(k) {
-      found_after.set(k, true)
-      if after_lo < 0 {
-        after_lo = i
+    match state.get(k) {
+      Some(v) if (v & 1) != 0 => {
+        if (v & 4) == 0 {
+          state.set(k, v | 4)
+          after_hits += 1
+        }
+        if after_lo < 0 {
+          after_lo = i
+        }
+        after_hi = i
       }
-      after_hi = i
+      _ => ()
     }
   }
-  if found_after.length() != span_keys.length() || after_lo < 0 {
+  if after_hits != span_count || after_lo < 0 {
     return QuietReset
   }
 
@@ -144,8 +168,11 @@ pub fn[K : Eq + Hash] classify_flip_quiet(
     if bk != after_keys[after_lo + i] {
       return QuietReset
     }
-    if has_mutated && mutated_set.contains(bk) {
-      return QuietReset
+    if has_mutated {
+      match state.get(bk) {
+        Some(v) if (v & 8) != 0 => return QuietReset
+        _ => ()
+      }
     }
   }
   QuietDelta

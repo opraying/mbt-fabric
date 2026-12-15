@@ -98,6 +98,29 @@ fn ScrollAndVirtualList::scroll_follow(
 }
 
 ///|
+fn ScrollAndVirtualList::list_needs_sync(
+  self : ScrollAndVirtualList,
+  id : Int32,
+  s : ScrollViewState,
+) -> Bool {
+  match self.lists.get(id) {
+    None => false
+    Some(list) => {
+      let vp = s.main_viewport()
+      if list.count == 0 || vp <= 0.0 {
+        return false
+      }
+      let fw = list.fenwick
+      let cross = if list.horizontal { s.viewport_h } else { s.viewport_w }
+      fw.window_dirty ||
+      fw.last_synced_offset != s.main_offset() ||
+      fw.last_synced_vp != vp ||
+      fw.last_synced_cross != cross
+    }
+  }
+}
+
+///|
 fn[D : ToolkitDriver] ScrollAndVirtualList::sync_list_window(
   self : ScrollAndVirtualList,
   list_id : Int32,
@@ -126,15 +149,36 @@ fn[D : ToolkitDriver] ScrollAndVirtualList::sync_list_window(
     in_win || is_sticky
   }
 
+  let emit_cache = list.fenwick.slot_emit
+  while emit_cache.length() < list.slots.length() {
+    let sc = list.slots[emit_cache.length()]
+    emit_cache.push({
+      cell_id: sc.cell_id,
+      valid: false,
+      x: 0.0,
+      y: 0.0,
+      w: 0.0,
+      h: 0.0,
+      tx: 0.0,
+      ty: 0.0,
+      pinned: false,
+      hidden: false,
+    })
+  }
+
   for i in 0..<list.slots.length() {
     match list.slots[i].index {
       Some(idx) if !wanted(idx) =>
         match list.unbind_slot(i) {
-          Some(spare_cell) =>
+          Some(spare_cell) => {
             driver.patch_node_props(spare_cell, {
               ..ViewPropsPatch::empty(),
               hidden: Some(true),
             })
+            let c = emit_cache[i]
+            c.valid = false
+            c.hidden = true
+          }
           None => ()
         }
       _ => ()
@@ -168,7 +212,23 @@ fn[D : ToolkitDriver] ScrollAndVirtualList::sync_list_window(
   list.active_sticky = sticky_ranges
   let cross_len = if list.horizontal { s.viewport_h } else { s.viewport_w }
 
-  for slot in list.slots {
+  while emit_cache.length() < list.slots.length() {
+    let sc = list.slots[emit_cache.length()]
+    emit_cache.push({
+      cell_id: sc.cell_id,
+      valid: false,
+      x: 0.0,
+      y: 0.0,
+      w: 0.0,
+      h: 0.0,
+      tx: 0.0,
+      ty: 0.0,
+      pinned: false,
+      hidden: false,
+    })
+  }
+
+  for i, slot in list.slots {
     match slot.index {
       None => ()
       Some(idx) => {
@@ -186,28 +246,70 @@ fn[D : ToolkitDriver] ScrollAndVirtualList::sync_list_window(
             break
           }
         }
-        let frame = if list.horizontal {
-          Rect::new(x=base_main, y=0.0, w=ext_main, h=cross_len)
-        } else {
-          Rect::new(x=0.0, y=base_main, w=cross_len, h=ext_main)
-        }
+        let fx = if list.horizontal { base_main } else { 0.0 }
+        let fy = if list.horizontal { 0.0 } else { base_main }
+        let fw = if list.horizontal { ext_main } else { cross_len }
+        let fh = if list.horizontal { cross_len } else { ext_main }
         let tx = if list.horizontal { pin_delta } else { 0.0 }
         let ty = if list.horizontal { 0.0 } else { pin_delta }
-        driver.patch_node_props(slot.cell_id, {
-          ..ViewPropsPatch::empty(),
-          hidden: Some(false),
-        })
-        let tr = Transform2D::translate(tx, ty)
-        driver.apply_layout_and_transform(slot.cell_id, frame, tr, 1.0)
-        self.layout_commits.push((slot.cell_id, frame, tr, 1.0))
-        if is_pinned {
-          driver.apply_nav_layer(SetZOrder(id=slot.cell_id, z_index=100))
+        let c = emit_cache[i]
+        let same_cell = c.cell_id == slot.cell_id
+        if !same_cell || !c.valid || c.hidden {
+          driver.patch_node_props(slot.cell_id, {
+            ..ViewPropsPatch::empty(),
+            hidden: Some(false),
+          })
+        }
+        if !same_cell ||
+          !c.valid ||
+          c.x != fx ||
+          c.y != fy ||
+          c.w != fw ||
+          c.h != fh ||
+          c.tx != tx ||
+          c.ty != ty {
+          let frame = Rect::new(x=fx, y=fy, w=fw, h=fh)
+          let tr = Transform2D::translate(tx, ty)
+          driver.apply_layout_and_transform(slot.cell_id, frame, tr, 1.0)
+          self.layout_commits.push((slot.cell_id, frame, tr, 1.0))
+        }
+        if !same_cell || !c.valid || c.pinned != is_pinned {
+          driver.apply_nav_layer(
+            SetZOrder(id=slot.cell_id, z_index=if is_pinned { 100 } else { 0 }),
+          )
+        }
+        if same_cell {
+          c.valid = true
+          c.x = fx
+          c.y = fy
+          c.w = fw
+          c.h = fh
+          c.tx = tx
+          c.ty = ty
+          c.pinned = is_pinned
+          c.hidden = false
         } else {
-          driver.apply_nav_layer(SetZOrder(id=slot.cell_id, z_index=0))
+          emit_cache[i] = {
+            cell_id: slot.cell_id,
+            valid: true,
+            x: fx,
+            y: fy,
+            w: fw,
+            h: fh,
+            tx,
+            ty,
+            pinned: is_pinned,
+            hidden: false,
+          }
         }
       }
     }
   }
+
+  list.fenwick.last_synced_offset = offset
+  list.fenwick.last_synced_vp = vp
+  list.fenwick.last_synced_cross = cross_len
+  list.fenwick.window_dirty = false
 
   let total = list.content_len()
   if offset + vp >= total - vp * 0.5 &&
@@ -225,13 +327,25 @@ pub fn[D : ToolkitDriver] ScrollAndVirtualList::tick_scrolls(
   now_ms : Double,
   driver : D,
 ) -> Bool {
+  let mut any_work = false
+  for id, s in self.scrolls {
+    if s.wants_frames() || self.list_needs_sync(id, s) {
+      any_work = true
+      break
+    }
+  }
+  if !any_work {
+    return false
+  }
   let ids : Array[Int32] = []
   for id, s in self.scrolls {
-    if s.wants_frames() || self.lists.contains(id) {
+    if s.wants_frames() || self.list_needs_sync(id, s) {
       ids.push(id)
     }
   }
-  ids.sort()
+  if ids.length() > 1 {
+    ids.sort()
+  }
   for id in ids {
     let s = match self.scrolls.get(id) {
       Some(v) => v
@@ -349,7 +463,7 @@ pub fn[D : ToolkitDriver] ScrollAndVirtualList::tick_scrolls(
         self.pending_events.push(ScrollOffset(id=s.id, x=s.x, y=s.y))
       }
     }
-    if self.lists.contains(id) {
+    if self.list_needs_sync(id, s) {
       self.sync_list_window(id, s, driver)
     }
   }

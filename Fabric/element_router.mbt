@@ -93,6 +93,8 @@ pub struct ElementDeliveryRouter {
   focus_nodes : Map[Int32, FocusNodeRecord]
   priv composing_nodes : Map[Int32, Bool]
   mount_order : Array[Int32]
+  priv mut dead_mount_entries : Int32
+  priv mut tombstone_ids : Map[Int32, Bool]?
   mut focused_id : Int32
   mut focus_visible : Bool
   mut pending_events : Array[GuestEvent]
@@ -107,9 +109,22 @@ pub fn ElementDeliveryRouter::new() -> ElementDeliveryRouter {
     focus_nodes: Map([]),
     composing_nodes: Map([]),
     mount_order: [],
+    dead_mount_entries: 0,
+    tombstone_ids: None,
     focused_id: 0,
     focus_visible: false,
     pending_events: [],
+  }
+}
+
+///|
+fn ElementDeliveryRouter::compact_mount_order(
+  self : ElementDeliveryRouter,
+) -> Unit {
+  if self.dead_mount_entries > 0 {
+    self.mount_order.retain(fn(nid) { self.focus_nodes.contains(nid) })
+    self.dead_mount_entries = 0
+    self.tombstone_ids = None
   }
 }
 
@@ -136,6 +151,10 @@ pub fn ElementDeliveryRouter::register_node(
     is_text_input: is_input,
   })
   if !known {
+    match self.tombstone_ids {
+      Some(ts) => if ts.contains(id) { self.compact_mount_order() }
+      None => ()
+    }
     self.mount_order.push(id)
   }
 }
@@ -210,9 +229,29 @@ pub fn ElementDeliveryRouter::remove_node(
 ) -> Unit {
   self.controls.remove(id)
   self.part_owners.remove(id)
+  let was_mounted = self.focus_nodes.contains(id)
   self.focus_nodes.remove(id)
   self.composing_nodes.remove(id)
-  self.mount_order.retain(x => x != id)
+  if was_mounted {
+    if self.mount_order.length() <= 32 {
+      self.mount_order.retain(x => x != id)
+    } else {
+      self.dead_mount_entries += 1
+      let ts = match self.tombstone_ids {
+        Some(m) => m
+        None => {
+          let m : Map[Int32, Bool] = Map([])
+          self.tombstone_ids = Some(m)
+          m
+        }
+      }
+      ts.set(id, true)
+      if self.dead_mount_entries >= 64 &&
+        self.dead_mount_entries * 2 >= self.mount_order.length() {
+        self.compact_mount_order()
+      }
+    }
+  }
   if self.focused_id == id {
     self.focused_id = 0
   }

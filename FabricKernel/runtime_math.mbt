@@ -8,6 +8,7 @@
 ///|
 /// Saturating non-negative clamp for signed microsecond/millisecond deltas:
 /// negative deltas become `0`, non-negative deltas pass through unchanged.
+#inline
 pub fn runtime_clamp_nonneg_i64(
   v : Int64,
 ) -> Int64 where {
@@ -24,6 +25,7 @@ pub fn runtime_clamp_nonneg_i64(
 
 ///|
 /// Saturating capacity clamp: negative capacities become `0`.
+#inline
 pub fn runtime_clamp_cap_i32(
   cap : Int32,
 ) -> Int32 where {

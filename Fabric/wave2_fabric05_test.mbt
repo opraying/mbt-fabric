@@ -168,3 +168,183 @@ test "HostPluginRegistry and TransformComposer zero-FFI lifecycle" {
   assert_eq(p.detached, 1)
   assert_eq(reg.len(), 0)
 }
+
+///|
+priv struct IdleCountingDriver {
+  mut calls : Int32
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn platform_kind(_self) {
+  @Fabric.PlatformKind::MacOS
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn create_node(
+  _self,
+  _id,
+  _kind,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn mount_node(
+  _self,
+  _p,
+  _c,
+  _b,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn unmount_node(
+  _self,
+  _id,
+  _d,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn patch_node_props(
+  self,
+  _id,
+  _p,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn apply_layout_and_transform(
+  self,
+  _id,
+  _f,
+  _t,
+  _o,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn measure_text(
+  _self,
+  _t,
+  _fs,
+  _fw,
+  _mw,
+) {
+  (40.0, 16.0)
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn viewport_metrics(
+  _self,
+) {
+  (400.0, 600.0, 2.0)
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn set_scroll_state(
+  self,
+  _id,
+  _ox,
+  _oy,
+  _z,
+  _cw,
+  _ch,
+  _ia,
+  _iv,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn apply_nav_layer(
+  self,
+  _op,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn present_overlay(
+  self,
+  _op,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn configure_input_and_focus(
+  _self,
+  _f,
+  _s,
+  _k,
+) {
+  ()
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn sync_ax_node(
+  self,
+  _id,
+  _p,
+) {
+  self.calls += 1
+}
+
+///|
+impl @Fabric.ToolkitDriver for IdleCountingDriver with fn request_display_frame(
+  _self,
+  _active,
+  _now,
+) {
+  ()
+}
+
+///|
+test "FAB-P0-1: idle VirtualList emits 0 driver calls across subsequent idle frames" {
+  let drv : IdleCountingDriver = { calls: 0, }
+  let coord = @Fabric.FabricCoordinator::new(drv)
+  coord.create_node(1, @Fabric.ViewKind::View)
+  coord.create_node(2, @Fabric.ViewKind::List)
+  coord.insert_node(1, 2)
+  coord.register_scroll(
+    @Fabric.ScrollViewState::new(
+      2,
+      viewport_w=400.0,
+      viewport_h=600.0,
+      content_w=400.0,
+      content_h=2000.0,
+      indicator=false,
+    ),
+  )
+  coord.register_list(
+    @Fabric.VirtualListState::new(2, count=40, estimated_size=50.0, gap=4.0),
+  )
+  for s in 0..<16 {
+    let cid = 100 + s
+    coord.create_node(cid, @Fabric.ViewKind::View)
+    coord.insert_node(2, cid)
+    coord.scrolls.add_list_slot(2, s, cid)
+    coord.set_ax_node(cid, {
+      ..@Fabric.AxDesired::default(),
+      label: "Item \{s}",
+    })
+  }
+  drv.calls = 0
+  ignore(coord.step_display_frame(16.0))
+  assert_true(drv.calls > 0)
+  // Frames 2..10 are completely idle -> 0 driver calls!
+  drv.calls = 0
+  for f in 2..<=10 {
+    ignore(coord.step_display_frame(f.to_double() * 16.0))
+  }
+  assert_eq(drv.calls, 0)
+  // Scrolling triggers fresh window sync immediately
+  coord.scrolls.scroll_to(2, 0.0, 320.0, false, 180.0)
+  ignore(coord.step_display_frame(196.0))
+  assert_true(drv.calls > 0)
+}

@@ -13,6 +13,51 @@ fn[T] mask_override(
 }
 
 ///|
+fn[T] prop_is_unset(p : PropOverride[T]) -> Bool {
+  p is Unset
+}
+
+///|
+fn StylePatch::has_any_unset(self : StylePatch) -> Bool {
+  prop_is_unset(self.width) ||
+  prop_is_unset(self.height) ||
+  prop_is_unset(self.min_width) ||
+  prop_is_unset(self.max_width) ||
+  prop_is_unset(self.min_height) ||
+  prop_is_unset(self.max_height) ||
+  prop_is_unset(self.padding) ||
+  prop_is_unset(self.margin) ||
+  prop_is_unset(self.gap_row) ||
+  prop_is_unset(self.gap_col) ||
+  prop_is_unset(self.flex_direction) ||
+  prop_is_unset(self.flex_grow) ||
+  prop_is_unset(self.flex_shrink) ||
+  prop_is_unset(self.align_items) ||
+  prop_is_unset(self.justify_content) ||
+  prop_is_unset(self.flex_wrap) ||
+  prop_is_unset(self.background) ||
+  prop_is_unset(self.text_color) ||
+  prop_is_unset(self.border_color) ||
+  prop_is_unset(self.border_width) ||
+  prop_is_unset(self.corner_radius) ||
+  prop_is_unset(self.opacity) ||
+  prop_is_unset(self.transform) ||
+  prop_is_unset(self.font_size) ||
+  prop_is_unset(self.font_weight) ||
+  prop_is_unset(self.font_family) ||
+  prop_is_unset(self.italic) ||
+  prop_is_unset(self.text_decoration) ||
+  prop_is_unset(self.tint_color) ||
+  prop_is_unset(self.control_size) ||
+  prop_is_unset(self.cursor) ||
+  prop_is_unset(self.pointer_events) ||
+  prop_is_unset(self.user_select) ||
+  prop_is_unset(self.scroll) ||
+  prop_is_unset(self.touch_action) ||
+  prop_is_unset(self.tab_index)
+}
+
+///|
 /// Clear any `base_patch` field that `inline_patch` explicitly marks as `Unset`,
 /// ensuring `Unset` restores class/inherited defaults even when `base_patch` set an override.
 fn mask_base_patch_by_inline(
@@ -20,7 +65,14 @@ fn mask_base_patch_by_inline(
   inline_patch : StylePatch?,
 ) -> StylePatch? {
   match (base_patch, inline_patch) {
-    (Some(bp), Some(ip)) =>
+    (Some(bp), Some(ip)) => {
+      let is_empty_base = match style_singletons.empty_style_patch {
+        Some(ep) => physical_equal(bp, ep)
+        None => false
+      }
+      if is_empty_base || !ip.has_any_unset() {
+        return base_patch
+      }
       Some({
         width: mask_override(bp.width, ip.width),
         height: mask_override(bp.height, ip.height),
@@ -59,6 +111,7 @@ fn mask_base_patch_by_inline(
         touch_action: mask_override(bp.touch_action, ip.touch_action),
         tab_index: mask_override(bp.tab_index, ip.tab_index),
       })
+    }
     _ => base_patch
   }
 }

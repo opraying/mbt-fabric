@@ -96,6 +96,20 @@ pub fn GridGeometry::resolve_columns(
 }
 
 ///|
+priv struct SlotEmitCache {
+  cell_id : Int32
+  mut valid : Bool
+  mut x : Double
+  mut y : Double
+  mut w : Double
+  mut h : Double
+  mut tx : Double
+  mut ty : Double
+  mut pinned : Bool
+  mut hidden : Bool
+}
+
+///|
 /// Internal `@TaffyVirtual.Fenwick` prefix-sum cache owned by `VirtualListState`.
 pub struct VirtualFenwickCache {
   priv mut row_fenwick : @TaffyVirtual.Fenwick
@@ -106,6 +120,11 @@ pub struct VirtualFenwickCache {
   priv mut gap : Double
   priv mut est : Double
   priv mut cell_h : Double
+  priv mut last_synced_offset : Double
+  priv mut last_synced_vp : Double
+  priv mut last_synced_cross : Double
+  priv mut window_dirty : Bool
+  priv slot_emit : Array[SlotEmitCache]
 }
 
 ///|
@@ -119,6 +138,11 @@ fn VirtualFenwickCache::new() -> VirtualFenwickCache {
     gap: -1.0,
     est: -1.0,
     cell_h: -1.0,
+    last_synced_offset: @double.not_a_number,
+    last_synced_vp: @double.not_a_number,
+    last_synced_cross: @double.not_a_number,
+    window_dirty: true,
+    slot_emit: [],
   }
 }
 
@@ -295,6 +319,7 @@ pub fn VirtualListState::set_count(
     ignore(self.sizes.pop())
   }
   self.fenwick.dirty = true
+  self.fenwick.window_dirty = true
 }
 
 ///|
@@ -318,6 +343,7 @@ pub fn VirtualListState::set_grid(
   if self.grid != grid {
     self.grid = grid
     self.fenwick.dirty = true
+    self.fenwick.window_dirty = true
   }
 }
 
@@ -331,6 +357,7 @@ pub fn VirtualListState::set_estimated_size(
   if self.estimated_size != est {
     self.estimated_size = est
     self.fenwick.dirty = true
+    self.fenwick.window_dirty = true
   }
 }
 
@@ -341,6 +368,7 @@ pub fn VirtualListState::set_gap(self : VirtualListState, gap : Double) -> Unit 
   if self.gap != g {
     self.gap = g
     self.fenwick.dirty = true
+    self.fenwick.window_dirty = true
   }
 }
 
@@ -384,6 +412,7 @@ fn VirtualListState::update_size_entry(
     fw.row_extents[row] = new_row_ext
     fw.row_fenwick.add(row, delta)
   }
+  fw.window_dirty = true
   delta
 }
 

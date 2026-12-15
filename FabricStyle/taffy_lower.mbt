@@ -19,6 +19,33 @@ pub fn to_taffy_style(
   safe_area~ : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0),
 ) -> @Taffy.LayoutStyle {
   let effective_base = mask_base_patch_by_inline(base_patch, inline_patch)
+  to_taffy_style_premasked(
+    resolved,
+    effective_base,
+    inline_patch,
+    default_row~,
+    rtl~,
+    viewport_w~,
+    viewport_h~,
+    parent_space_x?,
+    parent_space_y?,
+    safe_area~,
+  )
+}
+
+///|
+fn to_taffy_style_premasked(
+  resolved : @Tailwind.ResolvedStyle,
+  effective_base : StylePatch?,
+  inline_patch : StylePatch?,
+  default_row~ : Bool = false,
+  rtl~ : Bool = false,
+  viewport_w~ : Double = 1024.0,
+  viewport_h~ : Double = 768.0,
+  parent_space_x? : Double,
+  parent_space_y? : Double,
+  safe_area~ : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0),
+) -> @Taffy.LayoutStyle {
   let base = @Taffy.LayoutStyle::default()
   let st = LayoutStyleBuf::new(base, default_row, rtl)
   // 1. Lowest-priority component base defaults (masked by inline `Unset`).

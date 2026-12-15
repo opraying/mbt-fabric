@@ -14,6 +14,27 @@ pub(all) struct DisplayFrameSummary {
 }
 
 ///|
+const DENSE_PAGE_SHIFT : Int32 = 6
+
+///|
+const DENSE_PAGE_SIZE : Int32 = 64
+
+///|
+const DENSE_PAGE_MASK : Int32 = 63
+
+///|
+const DENSE_ID_LIMIT : Int32 = 4096
+
+///|
+priv struct CoordEmitSlot {
+  mut transform : Transform2D
+  mut opacity : Double
+  mut emitted_frame : Rect
+  mut has_emitted : Bool
+  mut retiring : Bool
+}
+
+///|
 /// Unified platform-neutral coordinator driving any `ToolkitDriver` implementation.
 pub struct FabricCoordinator[D] {
   driver : D
@@ -30,10 +51,8 @@ pub struct FabricCoordinator[D] {
   mut has_app_back_handler : Bool
   mut frame_seq : Int32
   priv mut last_input_config : (Int32, Int32, Int32)?
-  priv node_transforms : Map[Int32, Transform2D]
-  priv node_opacities : Map[Int32, Double]
-  priv last_layout_emitted : Map[Int32, (Rect, Transform2D, Double)]
-  priv retiring_nodes : Map[Int32, Bool]
+  priv dense_pages : Array[FixedArray[CoordEmitSlot?]?]
+  priv mut sparse_slots : Map[Int32, CoordEmitSlot]?
   priv mut frame_mutations : Int32
   priv mut last_frame_quiet : Bool
   priv mut work_meter : WorkMeter?
@@ -69,13 +88,165 @@ pub fn[D] FabricCoordinator::new(
     has_app_back_handler: false,
     frame_seq: 0,
     last_input_config: None,
-    node_transforms: Map([]),
-    node_opacities: Map([]),
-    last_layout_emitted: Map([]),
-    retiring_nodes: Map([]),
+    dense_pages: [],
+    sparse_slots: None,
     frame_mutations: 0,
     last_frame_quiet: true,
     work_meter: None,
+  }
+}
+
+///|
+fn new_coord_emit_slot() -> CoordEmitSlot {
+  {
+    transform: get_default_identity_transform(),
+    opacity: 1.0,
+    emitted_frame: get_default_zero_rect(),
+    has_emitted: false,
+    retiring: false,
+  }
+}
+
+///|
+fn[D] FabricCoordinator::get_slot(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> CoordEmitSlot? {
+  if id >= 0 && id < DENSE_ID_LIMIT {
+    let pidx = (id >> DENSE_PAGE_SHIFT).to_int()
+    if pidx < self.dense_pages.length() {
+      match self.dense_pages[pidx] {
+        Some(page) => page[(id & DENSE_PAGE_MASK).to_int()]
+        None => None
+      }
+    } else {
+      None
+    }
+  } else {
+    match self.sparse_slots {
+      Some(m) => m.get(id)
+      None => None
+    }
+  }
+}
+
+///|
+fn[D] FabricCoordinator::ensure_slot(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> CoordEmitSlot {
+  if id >= 0 && id < DENSE_ID_LIMIT {
+    let pidx = (id >> DENSE_PAGE_SHIFT).to_int()
+    let off = (id & DENSE_PAGE_MASK).to_int()
+    if pidx < self.dense_pages.length() {
+      match self.dense_pages[pidx] {
+        Some(page) =>
+          match page[off] {
+            Some(slot) => return slot
+            None => {
+              let slot = new_coord_emit_slot()
+              page[off] = Some(slot)
+              return slot
+            }
+          }
+        None => {
+          let page : FixedArray[CoordEmitSlot?] = FixedArray::make(
+            DENSE_PAGE_SIZE.to_int(),
+            None,
+          )
+          let slot = new_coord_emit_slot()
+          page[off] = Some(slot)
+          self.dense_pages[pidx] = Some(page)
+          return slot
+        }
+      }
+    }
+    while self.dense_pages.length() <= pidx {
+      self.dense_pages.push(None)
+    }
+    let page : FixedArray[CoordEmitSlot?] = FixedArray::make(
+      DENSE_PAGE_SIZE.to_int(),
+      None,
+    )
+    let slot = new_coord_emit_slot()
+    page[off] = Some(slot)
+    self.dense_pages[pidx] = Some(page)
+    slot
+  } else {
+    let m = match self.sparse_slots {
+      Some(m) => m
+      None => {
+        let m : Map[Int32, CoordEmitSlot] = Map([])
+        self.sparse_slots = Some(m)
+        m
+      }
+    }
+    match m.get(id) {
+      Some(slot) => slot
+      None => {
+        let slot = new_coord_emit_slot()
+        m.set(id, slot)
+        slot
+      }
+    }
+  }
+}
+
+///|
+fn[D] FabricCoordinator::invalidate_emitted_slot(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> Unit {
+  match self.get_slot(id) {
+    Some(slot) => slot.has_emitted = false
+    None => ()
+  }
+}
+
+///|
+fn[D] FabricCoordinator::clear_node_slot(
+  self : FabricCoordinator[D],
+  id : Int32,
+) -> Unit {
+  if id >= 0 && id < DENSE_ID_LIMIT {
+    let pidx = (id >> DENSE_PAGE_SHIFT).to_int()
+    if pidx < self.dense_pages.length() {
+      match self.dense_pages[pidx] {
+        Some(page) => {
+          let off = (id & DENSE_PAGE_MASK).to_int()
+          match page[off] {
+            Some(slot) =>
+              if slot.retiring {
+                slot.transform = get_default_identity_transform()
+                slot.opacity = 1.0
+                slot.emitted_frame = get_default_zero_rect()
+                slot.has_emitted = false
+              } else {
+                page[off] = None
+              }
+            None => ()
+          }
+        }
+        None => ()
+      }
+    }
+  } else {
+    match self.sparse_slots {
+      Some(m) =>
+        match m.get(id) {
+          Some(slot) =>
+            if slot.retiring {
+              slot.transform = get_default_identity_transform()
+              slot.opacity = 1.0
+              slot.emitted_frame = get_default_zero_rect()
+              slot.has_emitted = false
+            } else {
+              m.remove(id)
+            }
+          None => ()
+        }
+      None => ()
+    }
   }
 }
 
@@ -140,7 +311,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::insert_node(
 ) -> Unit {
   let kind = self.node_kinds.get(child).unwrap_or(View)
   if self.node_parents.get(child) != Some(parent) {
-    self.last_layout_emitted.remove(child)
+    self.invalidate_emitted_slot(child)
   }
   self.node_parents.set(child, parent)
   self.elements.set_node_parent(child, parent)
@@ -166,7 +337,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::remove_node(
     self.driver,
   )
   self.node_parents.remove(id)
-  self.last_layout_emitted.remove(id)
+  self.invalidate_emitted_slot(id)
   self.frame_mutations += 1
   if !deferred {
     self.driver.unmount_node(id, false)
@@ -180,9 +351,7 @@ fn[D] FabricCoordinator::detach_node_state(
 ) -> Unit {
   self.node_parents.remove(id)
   self.node_kinds.remove(id)
-  self.node_transforms.remove(id)
-  self.node_opacities.remove(id)
-  self.last_layout_emitted.remove(id)
+  self.clear_node_slot(id)
   self.keymap.remove_node(id)
   self.elements.remove_node(id)
   self.ax.remove_node(id)
@@ -226,7 +395,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::recycle_node(
   self : FabricCoordinator[D],
   id : Int32,
 ) -> Bool {
-  if self.retiring_nodes.contains(id) {
+  if self.is_node_retiring(id) {
     return false
   }
   let kind = self.node_kinds.get(id).unwrap_or(View)
@@ -257,17 +426,17 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_transform(
   let op = clamp_opacity(opacity)
   self.nav.record_node_frame(id, frame)
   self.scrolls.set_viewport(id, frame.w, frame.h)
-  // Unchanged fast path: one lookup, no signature tuple / `Some` box. Every
-  // writer of `last_layout_emitted` also writes `node_transforms` and
-  // `node_opacities` with the same values (removals only drop the signature),
-  // so a signature hit means both maps already hold `transform` / `op`.
-  match self.last_layout_emitted.get(id) {
-    Some((f, t, o)) if o == op && f == frame && t == transform => return
-    _ => ()
+  let slot = self.ensure_slot(id)
+  if slot.has_emitted &&
+    slot.opacity == op &&
+    slot.emitted_frame == frame &&
+    slot.transform == transform {
+    return
   }
-  self.node_transforms.set(id, transform)
-  self.node_opacities.set(id, op)
-  self.last_layout_emitted.set(id, (frame, transform, op))
+  slot.transform = transform
+  slot.opacity = op
+  slot.emitted_frame = frame
+  slot.has_emitted = true
   self.frame_mutations += 1
   self.driver.apply_layout_and_transform(id, frame, transform, op)
 }
@@ -279,9 +448,17 @@ pub fn[D : ToolkitDriver] FabricCoordinator::set_layout_frame(
   id : Int32,
   frame : Rect,
 ) -> Unit {
-  let tr = self.node_transforms.get(id).unwrap_or(Transform2D::identity())
-  let op = self.node_opacities.get(id).unwrap_or(1.0)
-  self.set_layout_transform(id, frame, tr, op)
+  match self.get_slot(id) {
+    Some(slot) =>
+      self.set_layout_transform(id, frame, slot.transform, slot.opacity)
+    None =>
+      self.set_layout_transform(
+        id,
+        frame,
+        get_default_identity_transform(),
+        1.0,
+      )
+  }
 }
 
 ///|
@@ -292,9 +469,11 @@ fn[D] FabricCoordinator::sync_sub_layout_commits(
     for item in self.nav.layout_commits {
       let (id, frame, tr, op) = item
       if self.node_kinds.contains(id) {
-        self.node_transforms.set(id, tr)
-        self.node_opacities.set(id, op)
-        self.last_layout_emitted.set(id, (frame, tr, op))
+        let slot = self.ensure_slot(id)
+        slot.transform = tr
+        slot.opacity = op
+        slot.emitted_frame = frame
+        slot.has_emitted = true
       }
     }
     self.nav.layout_commits.clear()
@@ -302,9 +481,11 @@ fn[D] FabricCoordinator::sync_sub_layout_commits(
   if self.scrolls.layout_commits.length() > 0 {
     for item in self.scrolls.layout_commits {
       let (id, frame, tr, op) = item
-      self.node_transforms.set(id, tr)
-      self.node_opacities.set(id, op)
-      self.last_layout_emitted.set(id, (frame, tr, op))
+      let slot = self.ensure_slot(id)
+      slot.transform = tr
+      slot.opacity = op
+      slot.emitted_frame = frame
+      slot.has_emitted = true
     }
     self.scrolls.layout_commits.clear()
   }
@@ -406,7 +587,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::open_overlay(
   self : FabricCoordinator[D],
   entry : OverlayEntry,
 ) -> Unit {
-  self.last_layout_emitted.remove(entry.id)
+  self.invalidate_emitted_slot(entry.id)
   self.frame_mutations += 1
   self.nav.open_overlay(entry, self.driver)
   self.sync_overlay_focus_trap()
@@ -419,7 +600,7 @@ pub fn[D : ToolkitDriver] FabricCoordinator::close_overlay(
   id : Int32,
   reason~ : OpenChangeReason = Programmatic,
 ) -> Bool {
-  self.last_layout_emitted.remove(id)
+  self.invalidate_emitted_slot(id)
   let closed = self.nav.dismiss_overlay(id, reason, self.driver)
   if closed {
     self.frame_mutations += 1
@@ -574,6 +755,8 @@ pub fn[D] FabricCoordinator::reset_for_reload(
   self.elements.focus_nodes.clear()
   self.elements.composing_nodes.clear()
   self.elements.mount_order.clear()
+  self.elements.dead_mount_entries = 0
+  self.elements.tombstone_ids = None
   self.elements.focused_id = 0
   self.elements.focus_visible = false
   self.elements.pending_events = []
@@ -583,10 +766,8 @@ pub fn[D] FabricCoordinator::reset_for_reload(
   self.ax.pending_events = []
   self.node_kinds.clear()
   self.node_parents.clear()
-  self.node_transforms.clear()
-  self.node_opacities.clear()
-  self.last_layout_emitted.clear()
-  self.retiring_nodes.clear()
+  self.dense_pages.clear()
+  self.sparse_slots = None
   self.node_kinds.set(1, View)
   self.node_parents.set(1, 0)
   self.input_queue.clear()

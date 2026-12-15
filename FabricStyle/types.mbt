@@ -465,46 +465,74 @@ pub(all) struct StylePatch {
 }
 
 ///|
+priv struct StyleSingletons {
+  mut empty_style_patch : StylePatch?
+  mut default_inherited : InheritedContext?
+  mut default_tw_ctx : @Tailwind.TwContext?
+  mut default_interactivity : InteractivityResolved?
+}
+
+///|
+let style_singletons : StyleSingletons = {
+  empty_style_patch: None,
+  default_inherited: None,
+  default_tw_ctx: None,
+  default_interactivity: None,
+}
+
+///|
+fn get_empty_style_patch() -> StylePatch {
+  match style_singletons.empty_style_patch {
+    Some(v) => v
+    None => {
+      let v : StylePatch = {
+        width: Unchanged,
+        height: Unchanged,
+        min_width: Unchanged,
+        max_width: Unchanged,
+        min_height: Unchanged,
+        max_height: Unchanged,
+        padding: Unchanged,
+        margin: Unchanged,
+        gap_row: Unchanged,
+        gap_col: Unchanged,
+        flex_direction: Unchanged,
+        flex_grow: Unchanged,
+        flex_shrink: Unchanged,
+        align_items: Unchanged,
+        justify_content: Unchanged,
+        flex_wrap: Unchanged,
+        background: Unchanged,
+        text_color: Unchanged,
+        border_color: Unchanged,
+        border_width: Unchanged,
+        corner_radius: Unchanged,
+        opacity: Unchanged,
+        transform: Unchanged,
+        font_size: Unchanged,
+        font_weight: Unchanged,
+        font_family: Unchanged,
+        italic: Unchanged,
+        text_decoration: Unchanged,
+        tint_color: Unchanged,
+        control_size: Unchanged,
+        cursor: Unchanged,
+        pointer_events: Unchanged,
+        user_select: Unchanged,
+        scroll: Unchanged,
+        touch_action: Unchanged,
+        tab_index: Unchanged,
+      }
+      style_singletons.empty_style_patch = Some(v)
+      v
+    }
+  }
+}
+
+///|
 /// Empty `StylePatch` with all fields set to `Unchanged`.
 pub fn StylePatch::empty() -> StylePatch {
-  {
-    width: Unchanged,
-    height: Unchanged,
-    min_width: Unchanged,
-    max_width: Unchanged,
-    min_height: Unchanged,
-    max_height: Unchanged,
-    padding: Unchanged,
-    margin: Unchanged,
-    gap_row: Unchanged,
-    gap_col: Unchanged,
-    flex_direction: Unchanged,
-    flex_grow: Unchanged,
-    flex_shrink: Unchanged,
-    align_items: Unchanged,
-    justify_content: Unchanged,
-    flex_wrap: Unchanged,
-    background: Unchanged,
-    text_color: Unchanged,
-    border_color: Unchanged,
-    border_width: Unchanged,
-    corner_radius: Unchanged,
-    opacity: Unchanged,
-    transform: Unchanged,
-    font_size: Unchanged,
-    font_weight: Unchanged,
-    font_family: Unchanged,
-    italic: Unchanged,
-    text_decoration: Unchanged,
-    tint_color: Unchanged,
-    control_size: Unchanged,
-    cursor: Unchanged,
-    pointer_events: Unchanged,
-    user_select: Unchanged,
-    scroll: Unchanged,
-    touch_action: Unchanged,
-    tab_index: Unchanged,
-  }
+  get_empty_style_patch()
 }
 
 ///|
@@ -560,6 +588,49 @@ pub fn InheritedContext::default() -> InheritedContext {
     container_w: 1024.0,
     safe_area: (0.0, 0.0, 0.0, 0.0),
     custom_props: Map([]),
+  }
+}
+
+///|
+fn get_default_inherited_context() -> InheritedContext {
+  match style_singletons.default_inherited {
+    Some(v) => v
+    None => {
+      let v = InheritedContext::default()
+      style_singletons.default_inherited = Some(v)
+      v
+    }
+  }
+}
+
+///|
+fn get_default_tw_context() -> @Tailwind.TwContext {
+  match style_singletons.default_tw_ctx {
+    Some(v) => v
+    None => {
+      let v = @Tailwind.TwContext::default()
+      style_singletons.default_tw_ctx = Some(v)
+      v
+    }
+  }
+}
+
+///|
+fn get_default_interactivity_resolved() -> InteractivityResolved {
+  match style_singletons.default_interactivity {
+    Some(v) => v
+    None => {
+      let v : InteractivityResolved = {
+        user_select: Default,
+        scroll: ScrollStyleSpec::default(),
+        touch_action: TouchActionSpec::default(),
+        pointer_events: None,
+        cursor: None,
+        tab_index: None,
+      }
+      style_singletons.default_interactivity = Some(v)
+      v
+    }
   }
 }
 

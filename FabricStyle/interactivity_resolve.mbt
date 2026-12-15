@@ -246,12 +246,16 @@ fn apply_interactivity_into_view(
 
 ///|
 fn base_query_inherited(inherited : InheritedContext?) -> InheritedContext {
-  inherited.unwrap_or({
-    ..InheritedContext::default(),
-    viewport_w: 0.0,
-    viewport_h: 0.0,
-    container_w: 0.0,
-  })
+  match inherited {
+    Some(v) => v
+    None =>
+      {
+        ..get_default_inherited_context(),
+        viewport_w: 0.0,
+        viewport_h: 0.0,
+        container_w: 0.0,
+      }
+  }
 }
 
 ///|

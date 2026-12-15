@@ -14,8 +14,9 @@ fn build_tw_context(
   data_attrs : Map[String, String]?,
   aria_attrs : Map[String, String]?,
 ) -> @Tailwind.TwContext {
+  let tw_default = get_default_tw_context()
   {
-    ..@Tailwind.TwContext::default(),
+    ..tw_default,
     dark: inherited.dark,
     window_width: inherited.viewport_w,
     window_height: inherited.viewport_h,
@@ -24,10 +25,10 @@ fn build_tw_context(
     reduce_motion: inherited.reduce_motion,
     states: tw_states,
     position,
-    group_states: group_states.unwrap_or(Map([])),
-    peer_states: peer_states.unwrap_or(Map([])),
-    data_attrs: data_attrs.unwrap_or(Map([])),
-    aria_attrs: aria_attrs.unwrap_or(Map([])),
+    group_states: group_states.unwrap_or(tw_default.group_states),
+    peer_states: peer_states.unwrap_or(tw_default.peer_states),
+    data_attrs: data_attrs.unwrap_or(tw_default.data_attrs),
+    aria_attrs: aria_attrs.unwrap_or(tw_default.aria_attrs),
     current_color: inherited.text_color.to_u32(),
   }
 }
@@ -44,7 +45,7 @@ pub fn StyleEngine::resolve(
   base_patch? : StylePatch,
   inline_patch? : StylePatch,
   state_patches~ : ArrayView[(UInt32, StylePatch)] = [],
-  inherited~ : InheritedContext = InheritedContext::default(),
+  inherited~ : InheritedContext = get_default_inherited_context(),
   states~ : UInt32 = 0U,
   position~ : UInt32 = 0U,
   group_states? : Map[String, UInt32],
@@ -93,9 +94,9 @@ pub fn StyleEngine::resolve(
     !default_row &&
     parent_space_x is None &&
     parent_space_y is None &&
-    inherited == InheritedContext::default()
+    is_default_inherited(inherited)
   if is_static_shareable {
-    match self.static_style_cache.get(class_key) {
+    match self.get_static_style_cached(class_key) {
       Some(shared) => {
         self.cache_hits += 1L
         return shared
@@ -132,16 +133,13 @@ pub fn StyleEngine::resolve(
         self.cache_hits += 1L
         let out = m.out
         if is_static_shareable {
-          if self.static_style_cache.length() >= 4096 {
-            self.static_style_cache.clear()
-          }
-          self.static_style_cache[class_key] = out
+          self.put_static_style_cached(class_key, out)
         }
         return out
       }
     }
   }
-  let (resolved, class_props, interactivity) = if can_use_cache {
+  let cache_entry : ResolvedCacheEntry = if can_use_cache {
     let design_key = self.design_key()
     let ck : CacheKey = {
       class_str: class_key,
@@ -181,7 +179,7 @@ pub fn StyleEngine::resolve(
         0.0
       },
     }
-    match self.resolved_cache.get(ck) {
+    match self.get_resolved_cached(ck) {
       Some(hit) => {
         self.cache_hits += 1L
         hit
@@ -201,11 +199,13 @@ pub fn StyleEngine::resolve(
           tw_ctx,
           inherited.rtl,
         )
-        if self.resolved_cache.length() >= 2048 {
-          self.resolved_cache.clear()
+        let entry : ResolvedCacheEntry = {
+          resolved: rs,
+          class_props: cp,
+          interactivity: inter,
         }
-        self.resolved_cache[ck] = (rs, cp, inter)
-        (rs, cp, inter)
+        self.put_resolved_cached(ck, entry)
+        entry
       }
     }
   } else {
@@ -226,8 +226,11 @@ pub fn StyleEngine::resolve(
       tw_ctx,
       inherited.rtl,
     )
-    (rs, cp, inter)
+    { resolved: rs, class_props: cp, interactivity: inter, }
   }
+  let resolved = cache_entry.resolved
+  let class_props = cache_entry.class_props
+  let interactivity = cache_entry.interactivity
   let effective_base_patch = mask_base_patch_by_inline(base_patch, inline_patch)
   let out = finalize_resolved_style(
     self.design,
@@ -238,7 +241,6 @@ pub fn StyleEngine::resolve(
     user_entry,
     base_entry,
     effective_base_patch,
-    base_patch,
     inline_patch,
     state_patches,
     inherited,
@@ -272,12 +274,36 @@ pub fn StyleEngine::resolve(
     }
   }
   if is_static_shareable {
-    if self.static_style_cache.length() >= 4096 {
-      self.static_style_cache.clear()
-    }
-    self.static_style_cache[class_key] = out
+    self.put_static_style_cached(class_key, out)
   }
   out
+}
+
+///|
+fn is_default_inherited(a : InheritedContext) -> Bool {
+  match style_singletons.default_inherited {
+    Some(d) => if physical_equal(a, d) { return true }
+    None => ()
+  }
+  a.text_color == @TailwindTokens.RgbaColor::black() &&
+  a.font_size == 14.0 &&
+  a.font_weight == 400 &&
+  a.font_family is None &&
+  !a.italic &&
+  a.line_height == 0.0 &&
+  a.line_height_ratio == 0.0 &&
+  a.letter_spacing == 0.0 &&
+  a.text_align == 0 &&
+  a.text_transform == 0 &&
+  !a.dark &&
+  a.window_active &&
+  !a.reduce_motion &&
+  !a.rtl &&
+  a.viewport_w == 1024.0 &&
+  a.viewport_h == 768.0 &&
+  a.container_w == 1024.0 &&
+  a.safe_area == (0.0, 0.0, 0.0, 0.0) &&
+  a.custom_props.is_empty()
 }
 
 ///|
