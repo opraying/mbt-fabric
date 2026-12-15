@@ -147,6 +147,9 @@ pub struct StyleEngine {
   priv parse_slots : FixedArray[ParsedClassEntry?]
   priv empty_entry : ParsedClassEntry
   priv mut design_version : Int32
+  /// Cached structural fingerprint for preserving `parsed_cache` / `static_style_cache`
+  /// across color-only theme updates.
+  priv mut design_structure_fp : String
   /// Memoized `design.cache_key()` string (by identity) and its hash.
   priv mut design_key_str : String
   priv mut design_key_hash : Int32
@@ -191,6 +194,7 @@ pub fn StyleEngine::new(
     parse_slots: FixedArray::make(parse_slot_count, None),
     empty_entry,
     design_version: 0,
+    design_structure_fp: ds.structure_fingerprint(),
     design_key_str: "",
     design_key_hash: 0,
     cache_hits: 0L,
@@ -207,27 +211,93 @@ pub fn StyleEngine::design(
 }
 
 ///|
+fn evict_baked_parse_colors_from_map(
+  cache : Map[String, ParsedClassEntry],
+  static_cache : Map[String, ResolvedNodeStyle],
+  static_cache_old : Map[String, ResolvedNodeStyle]?,
+) -> Bool {
+  let mut evicted = false
+  let to_remove : Array[String] = []
+  cache.each(fn(k, entry) {
+    if entry.compiled.has_baked_parse_color() {
+      to_remove.push(k)
+    }
+  })
+  for k in to_remove {
+    evicted = true
+    ignore(cache.remove(k))
+    ignore(static_cache.remove(k))
+    match static_cache_old {
+      Some(old_st) => ignore(old_st.remove(k))
+      None => ()
+    }
+  }
+  evicted
+}
+
+///|
 /// Switch the active `DesignSystemSpec` (O(1) no-op when `cache_key` matches).
+/// Color-only changes that preserve `structure_fingerprint()` retain `parsed_cache`,
+/// `parse_slots`, and static non-theme styles while clearing `resolved_cache` and
+/// bumping `design_version`.
 pub fn StyleEngine::set_design(
   self : StyleEngine,
   design : @TailwindTokens.DesignSystemSpec,
 ) -> Unit {
-  if self.design.cache_key() == design.cache_key() {
+  if physical_equal(self.design, design) ||
+    self.design.cache_key() == design.cache_key() {
     return
   }
+  let next_struct = design.structure_fingerprint()
   self.design = design
   self.design_version += 1
+  self.design_key_cached_reset()
   self.compiler.set_design(design)
-  self.parsed_cache.clear()
-  self.parsed_cache_old = None
-  self.empty_entry.final_memo.clear()
-  self.empty_entry.final_memo_next = 0
-  self.parsed_cache[""] = self.empty_entry
-  self.parse_slots.fill(None)
   self.resolved_cache.clear()
   self.resolved_cache_old = None
-  self.static_style_cache.clear()
-  self.static_style_cache_old = None
+  if next_struct != self.design_structure_fp {
+    self.design_structure_fp = next_struct
+    self.parsed_cache.clear()
+    self.parsed_cache_old = None
+    self.empty_entry.final_memo.clear()
+    self.empty_entry.final_memo_next = 0
+    self.parsed_cache[""] = self.empty_entry
+    self.parse_slots.fill(None)
+    self.static_style_cache.clear()
+    self.static_style_cache_old = None
+  } else {
+    let mut any_evicted = evict_baked_parse_colors_from_map(
+      self.parsed_cache,
+      self.static_style_cache,
+      self.static_style_cache_old,
+    )
+    match self.parsed_cache_old {
+      Some(old_pc) =>
+        if evict_baked_parse_colors_from_map(
+            old_pc,
+            self.static_style_cache,
+            self.static_style_cache_old,
+          ) {
+          any_evicted = true
+        }
+      None => ()
+    }
+    if any_evicted {
+      for i in 0..<self.parse_slots.length() {
+        match self.parse_slots[i] {
+          Some(e) if e.compiled.has_baked_parse_color() =>
+            self.parse_slots[i] = None
+          _ => ()
+        }
+      }
+    }
+  }
+}
+
+///|
+fn StyleEngine::design_key_cached_reset(self : StyleEngine) -> Unit {
+  self.design_key_str = ""
+  self.design_key_hash = 0
 }
 
 ///|

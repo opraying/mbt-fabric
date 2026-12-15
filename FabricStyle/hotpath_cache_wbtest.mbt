@@ -283,3 +283,49 @@ test "TransitionTracker::step keeps insertion order and drops finished tracks" {
   assert_false(tt.has_active())
   assert_eq(tt.step(16.0).length(), 0)
 }
+
+///|
+test "color-only set_design preserves parsed_cache and static_style_cache safely" {
+  let base = @TailwindTokens.default_design_system()
+  let ds1 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0x112233FFU)])),
+  })
+  let ds2 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0xAA5511FFU)])),
+  })
+  let e = StyleEngine::new(design=ds1)
+  let s_static1 = e.resolve(class_str="flex p-4 bg-white")
+  let s_theme1 = e.resolve(class_str="bg-primary text-foreground")
+  let s_baked1 = e.resolve(class_str="shadow-primary")
+  assert_true(
+    physical_equal(s_static1, e.resolve(class_str="flex p-4 bg-white")),
+  )
+  let parsed_before = e.parsed_cache.length()
+  assert_true(parsed_before >= 4)
+  e.set_design(ds2)
+  // Static & deferred theme entries stay in parsed_cache; baked entry is evicted.
+  assert_eq(e.parsed_cache.length(), parsed_before - 1)
+  let s_static2 = e.resolve(class_str="flex p-4 bg-white")
+  assert_true(physical_equal(s_static1, s_static2))
+  let s_theme2 = e.resolve(class_str="bg-primary text-foreground")
+  assert_eq(
+    s_theme2.visuals.view.background,
+    @TailwindTokens.RgbaColor::from_u32(0xAA5511FFU),
+  )
+  assert_false(physical_equal(s_theme1, s_theme2))
+  let s_baked2 = e.resolve(class_str="shadow-primary")
+  assert_false(physical_equal(s_baked1, s_baked2))
+  assert_eq(
+    s_baked2,
+    StyleEngine::new(design=ds2).resolve(class_str="shadow-primary"),
+  )
+  // Structural change clears parsed_cache back to empty sentinel.
+  let ds3 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    radii: Some(Map([("lg", 20.0)])),
+  })
+  e.set_design(ds3)
+  assert_eq(e.parsed_cache.length(), 1)
+}
