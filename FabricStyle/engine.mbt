@@ -40,6 +40,7 @@ priv struct FinalMemo {
   states : UInt32
   default_chrome : ChromeMode
   default_row : Bool
+  default_align_center : Bool
   corner_curve : @TailwindTokens.CornerCurve
   out : ResolvedNodeStyle
 }

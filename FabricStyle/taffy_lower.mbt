@@ -39,6 +39,7 @@ fn to_taffy_style_premasked(
   effective_base : StylePatch?,
   inline_patch : StylePatch?,
   default_row~ : Bool = false,
+  default_align_center~ : Bool = false,
   rtl~ : Bool = false,
   viewport_w~ : Double = 1024.0,
   viewport_h~ : Double = 768.0,
@@ -47,7 +48,9 @@ fn to_taffy_style_premasked(
   safe_area~ : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0),
 ) -> @Taffy.LayoutStyle {
   let base = @Taffy.LayoutStyle::default()
-  let st = LayoutStyleBuf::new(base, default_row, rtl)
+  let eff_default_align_center = default_align_center &&
+    !(inline_patch is Some(ip) && ip.align_items is Unset)
+  let st = LayoutStyleBuf::new(base, default_row, eff_default_align_center, rtl)
   // 1. Lowest-priority component base defaults (masked by inline `Unset`).
   if effective_base is Some(bp) {
     st.apply_patch(bp, viewport_w, viewport_h)

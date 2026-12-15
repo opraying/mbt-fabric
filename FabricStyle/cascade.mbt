@@ -55,6 +55,7 @@ pub fn StyleEngine::resolve(
   default_chrome~ : ChromeMode = Styled,
   chrome_override? : ChromeMode,
   default_row~ : Bool = false,
+  default_align_center~ : Bool = false,
   parent_space_x? : Double,
   parent_space_y? : Double,
 ) -> ResolvedNodeStyle {
@@ -93,6 +94,7 @@ pub fn StyleEngine::resolve(
     chrome_override is None &&
     default_chrome == Styled &&
     !default_row &&
+    !default_align_center &&
     parent_space_x is None &&
     parent_space_y is None &&
     is_default_inherited(inherited)
@@ -128,6 +130,7 @@ pub fn StyleEngine::resolve(
         m.states == states &&
         m.position == eff_pos &&
         m.default_row == default_row &&
+        m.default_align_center == default_align_center &&
         m.default_chrome == default_chrome &&
         m.corner_curve == corner_curve &&
         inherited_equal(m.inherited, inherited) {
@@ -250,6 +253,7 @@ pub fn StyleEngine::resolve(
     default_chrome,
     chrome_override,
     default_row,
+    default_align_center,
     parent_space_x,
     parent_space_y,
     deps,
@@ -262,6 +266,7 @@ pub fn StyleEngine::resolve(
       states,
       default_chrome,
       default_row,
+      default_align_center,
       corner_curve,
       out,
     }

@@ -233,6 +233,7 @@ priv struct LayoutStyleBuf {
 fn LayoutStyleBuf::new(
   base : @Taffy.LayoutStyle,
   default_row : Bool,
+  default_align_center : Bool,
   rtl : Bool,
 ) -> LayoutStyleBuf {
   {
@@ -254,7 +255,11 @@ fn LayoutStyleBuf::new(
     // CSS initial value: flex items shrink (`min-width: auto` still protects content).
     flex_shrink: 1.0,
     flex_basis: base.flex_basis,
-    align_items: @Taffy.AlignItems::Stretch,
+    align_items: if default_align_center {
+      @Taffy.AlignItems::Center
+    } else {
+      @Taffy.AlignItems::Stretch
+    },
     align_self: base.align_self,
     align_content: base.align_content,
     justify_content: base.justify_content,

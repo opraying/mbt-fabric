@@ -397,9 +397,7 @@ test "Wave6A: StyleEngine resolves all 10 deferred *Theme utilities dynamically 
   let ts2 = e.resolve(
     class_str="text-shadow-primary drop-shadow-primary divide-primary caret-primary accent-primary fill-primary stroke-primary",
   )
-  let outer2 = d2.visuals.view.shadows.filter(fn(s) {
-    !s.inset && s.blur > 0.0
-  })
+  let outer2 = d2.visuals.view.shadows.filter(fn(s) { !s.inset && s.blur > 0.0 })
   assert_true(outer2.length() >= 1)
   assert_eq(outer2[0].color, 0xDD4422FFU)
   let inset2 = d2.visuals.view.shadows.filter(fn(s) { s.inset })
@@ -458,4 +456,45 @@ test "Wave6A: StyleEngine resolves all 10 deferred *Theme utilities dynamically 
   assert_eq(tw_dark.stroke, Some("rgb(34, 153, 238)"))
   assert_eq(tw_dark.caret_color, Some("rgb(34, 153, 238)"))
   assert_eq(tw_dark.accent_color, Some("rgb(34, 153, 238)"))
+}
+
+///|
+test "Wave8C default_align_center matches align_items Override(Center) and hits final_memo" {
+  let e1 = StyleEngine::new()
+  let e2 = StyleEngine::new()
+  let center_patch = { ..StylePatch::empty(), align_items: Override(Center), }
+
+  let r_fast = e1.resolve(class_str="flex flex-row", default_align_center=true)
+  let r_patch = e2.resolve(class_str="flex flex-row", base_patch=center_patch)
+  assert_eq(r_fast.layout, r_patch.layout)
+  assert_eq(r_fast.visuals, r_patch.visuals)
+  assert_eq(r_fast.layout.align_items, @Taffy.AlignItems::Center)
+
+  // Calling twice with default_align_center=true hits final_memo (shared output + cache_hits)
+  let hits_before = e1.cache_hits()
+  let r_fast2 = e1.resolve(class_str="flex flex-row", default_align_center=true)
+  assert_true(physical_equal(r_fast, r_fast2))
+  assert_eq(e1.cache_hits(), hits_before + 1L)
+
+  // Tailwind items-start still overrides default_align_center
+  let r_start = e1.resolve(
+    class_str="flex flex-row items-start",
+    default_align_center=true,
+  )
+  assert_eq(r_start.layout.align_items, @Taffy.AlignItems::FlexStart)
+
+  // Inline Unset resets align_items to Stretch identically to masked base_patch
+  let unset_patch = { ..StylePatch::empty(), align_items: Unset, }
+  let r_unset_fast = e1.resolve(
+    class_str="flex flex-row",
+    inline_patch=unset_patch,
+    default_align_center=true,
+  )
+  let r_unset_patch = e2.resolve(
+    class_str="flex flex-row",
+    base_patch=center_patch,
+    inline_patch=unset_patch,
+  )
+  assert_eq(r_unset_fast.layout.align_items, @Taffy.AlignItems::Stretch)
+  assert_eq(r_unset_fast.layout, r_unset_patch.layout)
 }
