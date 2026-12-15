@@ -305,8 +305,8 @@ test "color-only set_design preserves parsed_cache and static_style_cache safely
   let parsed_before = e.parsed_cache.length()
   assert_true(parsed_before >= 4)
   e.set_design(ds2)
-  // Static & deferred theme entries stay in parsed_cache; baked entry is evicted.
-  assert_eq(e.parsed_cache.length(), parsed_before - 1)
+  // Zero-bake Wave 6A: static AND all deferred *Theme entries stay in parsed_cache (0 evictions).
+  assert_eq(e.parsed_cache.length(), parsed_before)
   let s_static2 = e.resolve(class_str="flex p-4 bg-white")
   assert_true(physical_equal(s_static1, s_static2))
   let s_theme2 = e.resolve(class_str="bg-primary text-foreground")
@@ -363,4 +363,56 @@ test "Wave3E P1-4: baked-color static classes never stick in static_style_cache 
     ts2.child_inherited.custom_props.get("--tw-text-shadow-color"),
     Some("rgb(221, 68, 34)"),
   )
+}
+
+///|
+test "Wave6A: StyleEngine resolves all 10 deferred *Theme utilities dynamically across set_design & dark with 0 parsed evictions" {
+  let base = @TailwindTokens.default_design_system()
+  let ds1 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0x112233FFU)])),
+    dark: Some(Map([("primary", 0x334455FFU)])),
+  })
+  let ds2 = base.extend_spec(tokens_patch={
+    ..@TailwindTokens.DesignTokensPatch::empty(),
+    light: Some(Map([("primary", 0xDD4422FFU)])),
+    dark: Some(Map([("primary", 0x2299EEFFU)])),
+  })
+  let e = StyleEngine::new(design=ds1)
+  let cls = "shadow-sm shadow-primary inset-shadow-sm inset-shadow-primary ring-2 ring-offset-2 ring-offset-primary fill-primary stroke-primary"
+  let d1 = e.resolve(class_str=cls)
+  let ts1 = e.resolve(
+    class_str="text-shadow-primary drop-shadow-primary divide-primary caret-primary accent-primary",
+  )
+  assert_eq(d1.visuals.view.shadows[0].color, 0x112233FFU)
+  assert_eq(
+    ts1.child_inherited.custom_props.get("--tw-text-shadow-color"),
+    Some("rgb(17, 34, 51)"),
+  )
+  let before_len = e.parsed_cache.length()
+  assert_eq(e.static_style_cache.contains(cls), false)
+  e.set_design(ds2)
+  assert_eq(e.parsed_cache.length(), before_len)
+  let d2 = e.resolve(class_str=cls)
+  let ts2 = e.resolve(
+    class_str="text-shadow-primary drop-shadow-primary divide-primary caret-primary accent-primary",
+  )
+  assert_eq(d2.visuals.view.shadows[0].color, 0xDD4422FFU)
+  let inset2 = d2.visuals.view.shadows.filter(fn(s) { s.inset })
+  assert_true(inset2.length() >= 1)
+  assert_eq(inset2[0].color, 0xDD4422FFU)
+  assert_eq(
+    ts2.child_inherited.custom_props.get("--tw-text-shadow-color"),
+    Some("rgb(221, 68, 34)"),
+  )
+  assert_eq(
+    ts2.child_inherited.custom_props.get("--tw-drop-shadow-color"),
+    Some("rgb(221, 68, 34)"),
+  )
+  let dark_inh = { ..InheritedContext::default(), dark: true, }
+  let d2_dark = e.resolve(class_str=cls, inherited=dark_inh)
+  assert_eq(d2_dark.visuals.view.shadows[0].color, 0x2299EEFFU)
+  let inset_dark = d2_dark.visuals.view.shadows.filter(fn(s) { s.inset })
+  assert_true(inset_dark.length() >= 1)
+  assert_eq(inset_dark[0].color, 0x2299EEFFU)
 }
