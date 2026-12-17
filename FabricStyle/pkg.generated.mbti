@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub const DYNAMIC_DEPS_MASK : UInt32 = 32767
+pub const DYNAMIC_DEPS_MASK : UInt32 = 65535
 
 pub const OWN_TEXT_ALIGN : Int32 = 128
 
@@ -50,6 +50,8 @@ pub const THEME_BIT_OUTLINE : UInt32 = 8
 pub const THEME_BIT_SHADOW : UInt32 = 32
 
 pub const THEME_BIT_TEXT : UInt32 = 2
+
+pub const TW_DEP_PLATFORM : UInt32 = 32768
 
 pub const TW_DEP_SAFE_AREA : UInt32 = 8192
 

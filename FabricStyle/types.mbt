@@ -11,6 +11,10 @@ pub const TW_DEP_SAFE_AREA : UInt32 = @Tailwind.TW_DEP_SAFE_AREA
 pub const TW_DEP_WINDOW_ACTIVE : UInt32 = @Tailwind.TW_DEP_WINDOW_ACTIVE
 
 ///|
+/// Dependency bitmask for platform variants (`ios:` .. `web:`, `desktop:` / `mobile:`).
+pub const TW_DEP_PLATFORM : UInt32 = @Tailwind.TW_DEP_PLATFORM
+
+///|
 /// Dynamic dependency bitmask covering all runtime-varying Tailwind variant inputs.
 pub const DYNAMIC_DEPS_MASK : UInt32 = @Tailwind.TW_DEP_DARK |
   @Tailwind.TW_DEP_WIDTH |
@@ -26,7 +30,8 @@ pub const DYNAMIC_DEPS_MASK : UInt32 = @Tailwind.TW_DEP_DARK |
   @Tailwind.TW_DEP_DATA |
   @Tailwind.TW_DEP_CONTAINER |
   @Tailwind.TW_DEP_SAFE_AREA |
-  @Tailwind.TW_DEP_WINDOW_ACTIVE
+  @Tailwind.TW_DEP_WINDOW_ACTIVE |
+  @Tailwind.TW_DEP_PLATFORM
 
 ///|
 /// Native OS control size scale (maps to AppKit `NSControlSize`, UIKit/GTK/Win32 compact/regular/large metrics).
@@ -606,8 +611,10 @@ fn get_default_inherited_context() -> InheritedContext {
 ///|
 fn get_default_tw_context() -> @Tailwind.TwContext {
   match style_singletons.default_tw_ctx {
-    Some(v) => v
-    None => {
+    // The platform comes from Tailwind's registered source (UiPlatform), which
+    // a host may refine after the first style pass (e.g. Mac Catalyst).
+    Some(v) if (v.platform, v.desktop) == @Tailwind.current_platform() => v
+    _ => {
       let v = @Tailwind.TwContext::default()
       style_singletons.default_tw_ctx = Some(v)
       v
