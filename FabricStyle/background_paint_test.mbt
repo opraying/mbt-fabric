@@ -112,3 +112,28 @@ test "background paint: arbitrary properties reach ViewVisuals through the engin
   )
   assert_true(glass.visuals.view.background_paint.unwrap().fixed)
 }
+
+///|
+test "css_gradient_stops: opacity counts between a solid and a clear stop" {
+  let c = fn(r, g, b, a) { @TailwindTokens.RgbaColor::rgba(r, g, b, a~) }
+  let white = c(255, 255, 255, 255)
+  let blue = c(0, 0, 200, 51)
+  let out = @FabricStyle.css_gradient_stops([(white, 0.0), (blue, 1.0)])
+  assert_eq(out.length(), 9)
+  let (middle, at) = out[4]
+  assert_eq(at, 0.5)
+  // A fifth as solid, blue weighs a fifth as much as white.
+  assert_eq(
+    (middle.r(), middle.g(), middle.b(), middle.a()),
+    (213, 213, 246, 153),
+  )
+  // The same opacity, or the same colour, needs no more stops.
+  assert_eq(
+    @FabricStyle.css_gradient_stops([(white, 0.0), (c(0, 0, 200, 255), 1.0)]).length(),
+    2,
+  )
+  assert_eq(
+    @FabricStyle.css_gradient_stops([(blue, 0.0), (c(0, 0, 200, 255), 1.0)]).length(),
+    2,
+  )
+}

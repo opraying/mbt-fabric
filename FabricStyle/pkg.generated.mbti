@@ -63,6 +63,8 @@ pub fn compose_transform_ops(ArrayView[@TailwindTokens.TransformOp], width? : Do
 
 pub fn compose_transform_ops_around_origin(ArrayView[@TailwindTokens.TransformOp], Double, Double, origin? : String) -> AffineMatrix2D
 
+pub fn css_gradient_stops(ArrayView[(@TailwindTokens.RgbaColor, Double)]) -> Array[(@TailwindTokens.RgbaColor, Double)]
+
 pub fn cubic_bezier_progress(Double, Double, Double, Double, Double) -> Double
 
 pub fn cursor_token_to_css(String) -> String?

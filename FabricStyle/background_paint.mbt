@@ -656,6 +656,54 @@ pub fn BackgroundLayer::unit_stops(
 }
 
 ///|
+/// CSS fades colours with their opacity counted in; a system gradient mixes the
+/// two apart, and a pale see-through stop between solid ones then shows as a
+/// light band between two dark ones. Between stops that differ in both, this
+/// puts the colours CSS would show.
+pub fn css_gradient_stops(
+  stops : ArrayView[(@TailwindTokens.RgbaColor, Double)],
+) -> Array[(@TailwindTokens.RgbaColor, Double)] {
+  let steps = 8
+  let out : Array[(@TailwindTokens.RgbaColor, Double)] = []
+  for i in 0..<stops.length() {
+    let (b, to) = stops[i]
+    if i > 0 {
+      let (a, from) = stops[i - 1]
+      let same_colour = a.r() == b.r() && a.g() == b.g() && a.b() == b.b()
+      if a.a() != b.a() && !same_colour && to > from {
+        for k in 1..<steps {
+          let t = k.to_double() / steps.to_double()
+          let (wa, wb) = (a.a().to_double() * (1.0 - t), b.a().to_double() * t)
+          let alpha = wa + wb
+          let mix = fn(x : Int32, y : Int32) -> Int32 {
+            if alpha > 0.0 {
+              ((x.to_double() * wa + y.to_double() * wb) / alpha)
+              .round()
+              .to_int()
+            } else {
+              x
+            }
+          }
+          out.push(
+            (
+              @TailwindTokens.RgbaColor::rgba(
+                mix(a.r(), b.r()),
+                mix(a.g(), b.g()),
+                mix(a.b(), b.b()),
+                a=alpha.round().to_int(),
+              ),
+              from + (to - from) * t,
+            ),
+          )
+        }
+      }
+    }
+    out.push((b, to))
+  }
+  out
+}
+
+///|
 /// The repeat tile in CSS px: the explicit `background-size`, or the period
 /// of axis-aligned `repeating-linear-gradient` layers with px stops. `None`
 /// means one image covers the whole box.
